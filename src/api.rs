@@ -194,7 +194,7 @@ impl PreparedRace {
         // needs its gate assignment rewritten to the new positions.
         for (position, horse) in self.spec.horses.iter_mut().enumerate() { horse.gate_index = position as i32; }
         let mut roster = self.gate_rosters[gate].take();
-        let result = self.run_core(seed, Some(&order), capture_frames, &mut roster);
+        let result = self.run_core(seed, Some(&order), capture_frames, false, &mut roster);
         self.gate_rosters[gate] = roster;
         Self::reorder_horses(&mut self.spec.horses, &inverse);
         for (position, horse) in self.spec.horses.iter_mut().enumerate() { horse.gate_index = position as i32; }
@@ -206,12 +206,25 @@ impl PreparedRace {
     /// carries no replay frames or frame metadata; every other key is unchanged.
     pub(crate) fn run_value(&mut self, seed: i64, capture_frames: bool) -> Result<Value, String> {
         let mut roster = self.roster.take();
-        let result = self.run_core(seed, None, capture_frames, &mut roster);
+        let result = self.run_core(seed, None, capture_frames, false, &mut roster);
         self.roster = roster;
         result
     }
 
-    fn run_core(&mut self, seed: i64, order: Option<&[usize]>, capture_frames: bool,
+    /// Run one seed for a caller that only needs the compact record: the reply
+    /// omits the detailed event arrays the compact builder never reads.
+    pub fn run_reduced(&mut self, seed: i64) -> Result<Simulation, String> {
+        self.run_reduced_value(seed, true).map(|value| Simulation { value })
+    }
+
+    pub(crate) fn run_reduced_value(&mut self, seed: i64, capture_frames: bool) -> Result<Value, String> {
+        let mut roster = self.roster.take();
+        let result = self.run_core(seed, None, capture_frames, true, &mut roster);
+        self.roster = roster;
+        result
+    }
+
+    fn run_core(&mut self, seed: i64, order: Option<&[usize]>, capture_frames: bool, reduced_reply: bool,
                 roster: &mut Option<PreparedRoster>) -> Result<Value, String> {
         self.spec.seed = seed;
         let initialization = self.initialization.as_ref().map(|plan| {
@@ -223,8 +236,8 @@ impl PreparedRace {
         }).transpose()?;
         let mut value = race_solver_builder::with_skills(self.skills.clone(), || run_race(
             &self.spec, conditions(), initialization.as_ref(), self.retail_sections, self.retail_runtime,
-            self.paired_streams, self.world_geometry.clone(), self.startup_pass, self.retain_all_frames, capture_frames, None,
-            roster))?;
+            self.paired_streams, self.world_geometry.clone(), self.startup_pass, self.retain_all_frames, capture_frames,
+            reduced_reply, None, roster))?;
         if let Value::Object(map) = &mut value {
             map.insert("experimentalRetailInitialization".into(), Value::Bool(initialization.is_some()));
             // Only paired replies carry the key, so default-mode replies stay

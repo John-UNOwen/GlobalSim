@@ -574,7 +574,7 @@ fn is_usable(
 fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_conditions::Condition>,
             retail: Option<&retail_initialization::Initialization>, retail_sections:bool,
             retail_runtime:bool, paired_streams:bool, world_geometry:Option<Rc<retail_geometry::CourseGeometry>>,
-            startup_pass:bool, retain_all_frames:bool, capture_frames:bool,
+            startup_pass:bool, retain_all_frames:bool, capture_frames:bool, reduced_reply:bool,
             replay_worker: Option<&mut replay_worker::ReplayWorker>,
             prepared_roster: &mut Option<PreparedRoster>) -> Result<Value, String> {
     let course = course_data::get_course(spec.course_id);
@@ -1035,7 +1035,7 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
     for event in &mut skill_events_out {
         if let Value::Object(fields) = event { fields.remove("_activationOrder"); }
     }
-    let mut result = json::obj(vec![
+    let mut reply_fields: Vec<(&str, Value)> = vec![
         ("seed", json::num(spec.seed as f64)),
         ("scoreTelemetryVersion", json::num(3.0)),
         ("runningStyleVersion", json::num(2.0)),
@@ -1077,6 +1077,11 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
         ("rosterConditionVersion", json::num(2.0)),
         ("results", json::arr(results)),
         ("skillEvents", json::arr(skill_events_out)),
+    ];
+    // A compact-only caller reads results, skill events and frames only, so the
+    // engine skips building the detailed event arrays for it.
+    if !reduced_reply {
+        reply_fields.extend(vec![
         ("skillDetailObservationVersion", json::num(1.0)),
         ("skillDetailEvents", json::arr(field.solvers.iter().enumerate().flat_map(|(i, solver)| {
             solver.borrow().skill_detail_events.iter().map(|(sid, detail, t)| json::obj(vec![
@@ -1109,9 +1114,13 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
         }).collect())),
         ("competitionEvents", json::arr(competition_events)),
         ("conservePowerEvents", json::arr(std::mem::take(&mut *conserve_power_events.borrow_mut()))),
+        ]);
+    }
+    reply_fields.extend(vec![
         ("playerLastSpurtTime", json::num(player_last_spurt_t.unwrap_or(t))),
         ("playerHorseIndex", json::num(spec.player_horse_index as f64)),
     ]);
+    let mut result = json::obj(reply_fields);
     if spec.trace_conserve_power {
         if let Value::Object(map) = &mut result {
             map.insert("conservePowerDiagnosticVersion".into(), json::num(1.));
@@ -1545,7 +1554,7 @@ fn legacy_reply(spec_json: Value, capture_frames: bool,
     } else {None};
     let retain_all_frames = spec_json.get("retainAllFrames").and_then(Value::as_bool)==Some(true);
     let encoder = if retain_all_frames && capture_frames && gate_perm.is_none() { replay_worker } else { None };
-    let mut result=run_race(&spec, conditions,retail.as_ref(),retail_sections,retail_runtime,paired_streams,world_geometry,startup_pass,retain_all_frames,capture_frames,encoder,&mut None)?;
+    let mut result=run_race(&spec, conditions,retail.as_ref(),retail_sections,retail_runtime,paired_streams,world_geometry,startup_pass,retain_all_frames,capture_frames,false,encoder,&mut None)?;
     if let Value::Object(map)=&mut result {
         map.insert("experimentalRetailInitialization".into(),Value::Bool(retail.is_some()));
         // Only paired replies carry the key, so default-mode replies stay
