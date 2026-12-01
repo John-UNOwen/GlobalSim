@@ -47,6 +47,9 @@ pub struct CompactOutcome {
 /// One group of a multi-request compact launch: the seeds that run one request
 /// text, plus the record fold options for every seed. `request_index` names the
 /// text in the launch's request list, so groups of one text cost one prepare.
+/// `gates` carries one gate per seed (the gated entry only): the text is the
+/// gate-0 field and each seed races at its own gate, the way the engine's
+/// `run_gated` reads a gate-0 preparation.
 pub struct CompactGroup {
     pub request_index: usize,
     pub seeds: Vec<i32>,
@@ -55,6 +58,8 @@ pub struct CompactGroup {
     /// The spurt-plan boundary base the record fold gets, as the addon's
     /// per-seed lane passes it (0 skips the plan fields).
     pub distance: f64,
+    /// One gate per seed, or None for the ordinary gate-0 group.
+    pub gates: Option<Vec<i32>>,
 }
 
 pub struct GpuRaces {
@@ -283,11 +288,37 @@ impl GpuRaces {
     /// seeds in their group's order, each byte-identical to `run_compact_batch`'s
     /// record for the same request text and seed. A group whose request fails
     /// to prepare, sits on the classic lane, or whose kept rows sit outside its
-    /// roster answers `fallback` for its own seeds only.
+    /// roster answers `fallback` for its own seeds only. A group that carries
+    /// per-seed gates answers `fallback` here: the gated form is
+    /// `run_compact_gated_groups`, so no caller ever races a field it did not
+    /// ask for.
     pub fn run_compact_groups(
         &mut self,
         requests: &[String],
         groups: &[CompactGroup],
+    ) -> Result<Vec<CompactOutcome>, String> {
+        self.run_compact_groups_impl(requests, groups, false)
+    }
+
+    /// `run_compact_groups` with per-seed gates. A group that carries `gates`
+    /// races its text, the gate-0 field, at each seed's own gate, from one
+    /// preparation per gate the group names. Every record is byte-identical to
+    /// `run_compact_batch` on a request built for that gate, the contract
+    /// `race_exec::Prepared::with_gate` pins, and the fold reads the gate as
+    /// the race's player index the way the engine's gated run does.
+    pub fn run_compact_gated_groups(
+        &mut self,
+        requests: &[String],
+        groups: &[CompactGroup],
+    ) -> Result<Vec<CompactOutcome>, String> {
+        self.run_compact_groups_impl(requests, groups, true)
+    }
+
+    fn run_compact_groups_impl(
+        &mut self,
+        requests: &[String],
+        groups: &[CompactGroup],
+        gated: bool,
     ) -> Result<Vec<CompactOutcome>, String> {
         let total: usize = groups.iter().map(|group| group.seeds.len()).sum();
         let mut outcomes: Vec<Option<CompactOutcome>> = (0..total).map(|_| None).collect();
@@ -296,9 +327,20 @@ impl GpuRaces {
         let mut templates: Vec<Option<Result<race_exec::Prepared, String>>> =
             (0..requests.len()).map(|_| None).collect();
         let mut players: Vec<f64> = vec![0.; requests.len()];
+        // Gate variants belong to the text, not to the group that first asked
+        // for a gate. A wave names each build in several chunks, so a variant
+        // built per group would hand the launch one preparation per chunk and
+        // pay a derived row and a kernel row for each of them.
+        let mut variants: Vec<Vec<(i32, Result<race_exec::Prepared, String>)>> =
+            (0..requests.len()).map(|_| Vec::new()).collect();
+        // A call that names thousands of texts would keep a table per gate of
+        // each. Once the kept variants pass one launch's worth, the oldest go
+        // and the next group rebuilds what it needs.
+        let mut kept_variants = 0usize;
+        const VARIANT_KEEP_MAX: usize = 2048;
         // Launchable races by (runner count, frame-row count). One launch needs
         // one of each, so a call that mixes them launches per class.
-        type Member = (usize, usize, i32, race_exec::Prepared);
+        type Member = (usize, usize, i32, f64, race_exec::Prepared);
         let mut classes: Vec<((usize, usize), Vec<Member>)> = Vec::new();
         let mut flat = 0usize;
         for (group_index, group) in groups.iter().enumerate() {
@@ -308,6 +350,25 @@ impl GpuRaces {
                     group.request_index,
                     requests.len()
                 ));
+            }
+            if group.gates.is_some() && !gated {
+                for _ in &group.seeds {
+                    outcomes[flat] = Some(CompactOutcome {
+                        record: None,
+                        fallback: Some("per-seed gates need the gated entry".into()),
+                    });
+                    flat += 1;
+                }
+                continue;
+            }
+            if let Some(gates) = &group.gates {
+                if gates.len() != group.seeds.len() {
+                    return Err(format!(
+                        "compact group {group_index} names {} gates for {} seeds",
+                        gates.len(),
+                        group.seeds.len()
+                    ));
+                }
             }
             if templates[group.request_index].is_none() {
                 let request = &requests[group.request_index];
@@ -323,20 +384,76 @@ impl GpuRaces {
                 }
             }
             let template = templates[group.request_index].as_ref().expect("template prepared above");
-            let player = players[group.request_index];
-            for &seed in &group.seeds {
+            // One preparation per gate the text names, shared by every group
+            // that rides this text and dropped with the call.
+            for (slot, &seed) in group.seeds.iter().enumerate() {
                 let index = flat;
                 flat += 1;
-                let mut prepared = match template {
-                    Ok(template) => template.with_seed(seed),
-                    Err(reason) => {
+                let mut prepared: race_exec::Prepared;
+                let player: f64;
+                if let Some(gate) = group.gates.as_ref().map(|gates| gates[slot]) {
+                    // One kept row per race: the player at the seed's gate.
+                    if group.second_player_index >= 0 {
                         outcomes[index] = Some(CompactOutcome {
                             record: None,
-                            fallback: Some(reason.clone()),
+                            fallback: Some(
+                                "a gated group keeps one frame row and no second player".into(),
+                            ),
                         });
                         continue;
                     }
-                };
+                    if gate < 0 {
+                        outcomes[index] = Some(CompactOutcome {
+                            record: None,
+                            fallback: Some("gate must be non-negative".into()),
+                        });
+                        continue;
+                    }
+                    let at = match variants[group.request_index]
+                        .iter()
+                        .position(|(g, _)| *g == gate)
+                    {
+                        Some(at) => at,
+                        None => {
+                            let built = match template {
+                                Ok(template) => template.with_gate(gate as usize),
+                                Err(reason) => Err(reason.clone()),
+                            };
+                            if kept_variants >= VARIANT_KEEP_MAX {
+                                for kept in &mut variants {
+                                    kept_variants -= kept.len();
+                                    kept.clear();
+                                }
+                            }
+                            variants[group.request_index].push((gate, built));
+                            kept_variants += 1;
+                            variants[group.request_index].len() - 1
+                        }
+                    };
+                    prepared = match &variants[group.request_index][at].1 {
+                        Ok(variant) => variant.with_seed(seed),
+                        Err(reason) => {
+                            outcomes[index] = Some(CompactOutcome {
+                                record: None,
+                                fallback: Some(reason.clone()),
+                            });
+                            continue;
+                        }
+                    };
+                    player = f64::from(gate);
+                } else {
+                    prepared = match template {
+                        Ok(template) => template.with_seed(seed),
+                        Err(reason) => {
+                            outcomes[index] = Some(CompactOutcome {
+                                record: None,
+                                fallback: Some(reason.clone()),
+                            });
+                            continue;
+                        }
+                    };
+                    player = players[group.request_index];
+                }
                 let mut rows = vec![player as usize];
                 if group.second_player_index >= 0 {
                     rows.push(group.second_player_index as usize);
@@ -360,18 +477,20 @@ impl GpuRaces {
                         classes.len() - 1
                     }
                 };
-                classes[class].1.push((index, group_index, seed, prepared));
+                classes[class].1.push((index, group_index, seed, player, prepared));
             }
         }
         for (_, members) in classes {
             let mut indices: Vec<usize> = Vec::with_capacity(members.len());
             let mut group_of: Vec<usize> = Vec::with_capacity(members.len());
             let mut seeds: Vec<i32> = Vec::with_capacity(members.len());
+            let mut fold_players: Vec<f64> = Vec::with_capacity(members.len());
             let mut prepared: Vec<race_exec::Prepared> = Vec::with_capacity(members.len());
-            for (index, group_index, seed, race) in members {
+            for (index, group_index, seed, player, race) in members {
                 indices.push(index);
                 group_of.push(group_index);
                 seeds.push(seed);
+                fold_players.push(player);
                 prepared.push(race);
             }
             let (run, _) = self.ctx.run_prepared(&mut prepared, None)?;
@@ -386,7 +505,7 @@ impl GpuRaces {
                         compact_outcome(
                             race,
                             &prepared[slot],
-                            players[group.request_index],
+                            fold_players[slot],
                             seed,
                             &group.track_skill_id,
                             group.second_player_index,

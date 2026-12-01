@@ -30,6 +30,8 @@ mod basis_distance_gate;
 mod carnival_noop_gate;
 #[path = "../classic_folds.rs"]
 mod classic_folds;
+#[path = "../gated_gate.rs"]
+mod gated_gate;
 #[path = "../compact_gate.rs"]
 mod compact_gate;
 #[path = "../comparator.rs"]

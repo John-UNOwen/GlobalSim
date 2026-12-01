@@ -955,6 +955,104 @@ impl Prepared {
         clone
     }
 
+    /// This race's field at `gate`: position k holds the runner the engine's
+    /// gated run puts there (api.rs `gated_order`: the player at `gate`, the
+    /// rest in request order). The horse-bound words move with the horse, while
+    /// the words keyed by the position (the seed's solver pair, the starting
+    /// lane and slot) stay where the seed put them, so the result carries
+    /// exactly the inputs a request built for that gate parses to.
+    pub fn with_gate(&self, gate: usize) -> Result<Prepared, String> {
+        let n = self.n;
+        if n == 0 || gate >= n {
+            return Err(format!("gate {gate} is outside the {n}-runner field"));
+        }
+        let order: Vec<usize> =
+            (0..n).map(|k| if k < gate { k + 1 } else if k == gate { 0 } else { k }).collect();
+        let mut inverse = vec![0usize; n];
+        for (position, &source) in order.iter().enumerate() {
+            inverse[source] = position;
+        }
+        let mut clone = self.clone();
+        clone.req = next_req();
+        // A gated field is its own preparation: the derived-row cache keys on
+        // the text, and one gate's row must never answer for another's.
+        let text: Arc<str> = Arc::from(format!("{}\u{0}gate={gate}", self.req_text));
+        clone.req_hash = crate::gpu::fnv1a64(text.as_bytes());
+        clone.req_text = text;
+        for position in 0..n {
+            let source = order[position];
+            let dst = RI_RUN0 + RI_RUN_STRIDE * position;
+            let src = RI_RUN0 + RI_RUN_STRIDE * source;
+            // RR_STYLE..RR_CHARA describe the horse; RR_R30_HI/LO are the
+            // position's own construction draws and stay put.
+            clone.ri[dst + RR_STYLE..=dst + RR_CHARA]
+                .copy_from_slice(&self.ri[src + RR_STYLE..=src + RR_CHARA]);
+            let pd_dst = PD_RUN0 + PD_RUN_STRIDE * position;
+            let pd_src = PD_RUN0 + PD_RUN_STRIDE * source;
+            clone.pd[pd_dst..pd_dst + PD_RUN_STRIDE]
+                .copy_from_slice(&self.pd[pd_src..pd_src + PD_RUN_STRIDE]);
+            // PI_RUN_LANE and PI_RUN_POS stay: they name the position's gate.
+            let st_dst = PI_RUNNER0 + PI_RUN_STRIDE * position;
+            let st_src = PI_RUNNER0 + PI_RUN_STRIDE * source;
+            clone.pd[st_dst..st_dst + PI_RUN_LANE]
+                .copy_from_slice(&self.pd[st_src..st_src + PI_RUN_LANE]);
+            clone.stats[position] = self.stats[source].clone();
+        }
+        for bump in &mut clone.bumps {
+            bump.0 = inverse[bump.0];
+        }
+        // The compiler emits a horse's records in field order, so the gated
+        // table is the template's records stably sorted into the new order. A
+        // straight renumber would leave the kernel breaking ties in the old
+        // order, which a prepare of the gated request never does.
+        let records = clone.sk.get(crate::skills_compile::SK_NREC).copied().unwrap_or(0) as usize;
+        let stride = crate::skills_compile::SK_RSTRIDE;
+        let base = crate::skills_compile::SK_RECORDS;
+        if records > 0 && clone.sk.len() >= base + records * stride {
+            let mut order: Vec<(usize, usize)> = (0..records)
+                .map(|record| {
+                    let runner = clone.sk[base + record * stride + 1] as usize;
+                    (if runner < n { inverse[runner] } else { runner }, record)
+                })
+                .collect();
+            order.sort_by_key(|&(position, _)| position);
+            let old: Vec<u32> = clone.sk[base..base + records * stride].to_vec();
+            for (slot, &(_, record)) in order.iter().enumerate() {
+                clone.sk[base + slot * stride..base + (slot + 1) * stride]
+                    .copy_from_slice(&old[record * stride..(record + 1) * stride]);
+            }
+            for record in 0..records {
+                let at = base + record * stride + 1;
+                let runner = clone.sk[at] as usize;
+                if runner < n {
+                    clone.sk[at] = inverse[runner] as u32;
+                }
+            }
+        }
+        if let Some(viewer) = clone.sk.get_mut(crate::skills_compile::SK_VIDX) {
+            if (*viewer as usize) < n {
+                *viewer = inverse[*viewer as usize] as u32;
+            }
+        }
+        // The derived words are per runner, so a stored row permutes with them
+        // instead of paying the stats pre-pass once more.
+        if let Some(row) = &self.derived {
+            let width = PRD_DERIVED.len();
+            let mut words = vec![0f64; row.words.len()];
+            for position in 0..n {
+                let source = order[position];
+                words[position * width..(position + 1) * width]
+                    .copy_from_slice(&row.words[source * width..(source + 1) * width]);
+            }
+            clone.derived = Some(Arc::new(DerivedRow { live_guts: row.live_guts, words }));
+        }
+        if !clone.frame_rows.is_empty() {
+            let kept = clone.frame_rows.clone();
+            clone.frame_rows = kept.iter().map(|&r| inverse[r]).collect();
+        }
+        Ok(clone)
+    }
+
     /// Rewrite the per-runner solver pair in the ri row for this race's own
     /// seed, the same draws a fresh parse writes. The pair is the only
     /// seed-dependent word in the row besides `RI_SEED`, and the kernel spends

@@ -494,6 +494,10 @@ fn plan_lane(
         return c.finish();
     }
     let entries: Vec<&Value> = horses.as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    // The table always names the request's viewer, whether or not this field
+    // has a viewer-side leaf. A gated preparation then moves the word with the
+    // field, and the header keeps the request's own meaning.
+    c.words[SK_VIDX] = viewer_index(root, entries.len()).unwrap_or(0) as u32;
     c.pack_team_stats(horses);
     // The injected staminasyoubu records must precede the wire records in
     // the table, so they are packed before the wire loop.
@@ -3645,17 +3649,20 @@ impl Statics {
                     .unwrap_or(runner as i32),
                 if n_runners == 0 { 9 } else { n_runners },
             ) as f64,
-            viewer: match root.get("playerHorseIndex") {
-                None => Some(0),
-                Some(v) => v
-                    .as_f64()
-                    .filter(|x| {
-                        let i = *x as i64;
-                        *x == i as f64 && i >= 0 && i < n_runners.max(1)
-                    })
-                    .map(|x| x as i64),
-            },
+            viewer: viewer_index(root, n_runners.max(1) as usize),
         }
+    }
+}
+
+/// The request's player index, exactly the value the engine's spec parse
+/// accepts (lib.rs:292-300): an integer inside the roster, defaulting to 0.
+fn viewer_index(root: &Value, runners: usize) -> Option<i64> {
+    match root.get("playerHorseIndex") {
+        None => Some(0),
+        Some(v) => v.as_f64().filter(|x| {
+            let i = *x as i64;
+            *x == i as f64 && i >= 0 && i < runners.max(1) as i64
+        }).map(|x| x as i64),
     }
 }
 

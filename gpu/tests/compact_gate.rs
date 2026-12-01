@@ -396,11 +396,11 @@ fn multi_group_compact_launch_matches_the_packet_fold() {
     // Group order: a, b, a again (one prepare for the repeated text), refused.
     // b keeps a second player row, so it launches in its own class.
     let groups = vec![
-        CompactGroup { request_index: 0, seeds: seeds_a.clone(), track_skill_id: String::new(), second_player_index: -1, distance },
-        CompactGroup { request_index: 1, seeds: seeds_b.clone(), track_skill_id: String::new(), second_player_index: 4, distance },
-        CompactGroup { request_index: 0, seeds: seeds_c.clone(), track_skill_id: String::new(), second_player_index: -1, distance },
-        CompactGroup { request_index: 2, seeds: seeds_refused.clone(), track_skill_id: String::new(), second_player_index: -1, distance },
-        CompactGroup { request_index: 3, seeds: seeds_classic.clone(), track_skill_id: String::new(), second_player_index: -1, distance },
+        CompactGroup { request_index: 0, seeds: seeds_a.clone(), track_skill_id: String::new(), second_player_index: -1, distance, gates: None },
+        CompactGroup { request_index: 1, seeds: seeds_b.clone(), track_skill_id: String::new(), second_player_index: 4, distance, gates: None },
+        CompactGroup { request_index: 0, seeds: seeds_c.clone(), track_skill_id: String::new(), second_player_index: -1, distance, gates: None },
+        CompactGroup { request_index: 2, seeds: seeds_refused.clone(), track_skill_id: String::new(), second_player_index: -1, distance, gates: None },
+        CompactGroup { request_index: 3, seeds: seeds_classic.clone(), track_skill_id: String::new(), second_player_index: -1, distance, gates: None },
     ];
     let requests = vec![request_a, request_b, request_refused, request_classic];
     let outcomes = gpu.run_compact_groups(&requests, &groups).expect("multi-group batch");
