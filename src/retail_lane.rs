@@ -84,7 +84,7 @@ pub struct TargetContext {
 /// Roster indices must remain stable for the lifetime of this state, even
 /// after peers finish. `collect` runs before any runner moves; subsequent
 /// calls deliberately also accept the separately sampled live peer values.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct TargetState {
     pub targets: Vec<usize>,
     pub cached: Vec<Horse>,

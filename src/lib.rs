@@ -28,6 +28,7 @@ mod geometry_registry;
 pub use geometry_registry::register_course_geometry;
 pub use replay_frames::ReplayFrames;
 mod race_field;
+mod fork;
 mod race_parameters;
 mod race_solver;
 mod lane_selection;
@@ -223,6 +224,7 @@ fn skill_id_and_level(v: &Value) -> Result<(String, i32, bool), String> {
     }
 }
 
+#[derive(Clone)]
 struct HorseInputSpec {
     speed: f64,
     stamina: f64,
@@ -241,6 +243,7 @@ struct HorseInputSpec {
     team_id: i64, chara_id: i64, fans: f64, wins: f64,
 }
 
+#[derive(Clone)]
 struct RaceSpec {
     trace_conserve_power: bool,
     experimental_later_stamina_mechanics: bool,

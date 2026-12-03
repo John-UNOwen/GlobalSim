@@ -94,6 +94,22 @@ impl ReplayFrames {
         }
     }
 
+    /// Replace this store's rows with `prefix[..len]` followed by its own.
+    /// A forked race reuses the incumbent's frames up to the fork tick.
+    pub fn prepend_from(&mut self, prefix: &ReplayFrames, len: usize) {
+        assert!(self.selected.is_none(), "splice needs unselected frames");
+        assert!(len <= prefix.raw_len());
+        assert_eq!(self.horse_count, prefix.horse_count);
+        let mut times = Vec::with_capacity(len + self.times.len());
+        let mut horses = Vec::with_capacity((len + self.times.len()) * self.horse_count);
+        times.extend_from_slice(&prefix.times[..len]);
+        horses.extend_from_slice(&prefix.horses[..len * self.horse_count]);
+        times.extend_from_slice(&self.times);
+        horses.extend_from_slice(&self.horses);
+        self.times = times;
+        self.horses = horses;
+    }
+
     pub fn bitwise_eq(&self, other: &Self) -> bool {
         self.horse_count == other.horse_count && self.len() == other.len()
             && (0..self.len()).all(|i| {

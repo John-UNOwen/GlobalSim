@@ -405,7 +405,7 @@ struct ActiveSkill {
 
 pub type SkillHook = Box<dyn FnMut(&mut RaceSolver, &str, Perspective)>;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct SkillScanIndex {
     pending_len: usize,
     prerequisites: Vec<usize>,
@@ -3297,6 +3297,391 @@ impl RaceSolver {
     }
 }
 
+
+/// Identity-preserving copy context for race snapshots. A solver shares timer
+/// cells and one retail RNG across its own fields, so a state copy must reuse
+/// one copy per cell or the resumed race ticks the wrong cell.
+#[derive(Default)]
+pub(crate) struct SnapshotCtx {
+    timers: std::collections::HashMap<*const Cell<f64>, Timer>,
+    randoms: std::collections::HashMap<*const RefCell<crate::retail_random::RetailRandom>,
+        Rc<RefCell<crate::retail_random::RetailRandom>>>,
+}
+
+impl SnapshotCtx {
+    pub(crate) fn timer(&mut self, timer: &Timer) -> Timer {
+        let key = Rc::as_ptr(timer);
+        self.timers.entry(key)
+            .or_insert_with(|| Rc::new(Cell::new(timer.get())))
+            .clone()
+    }
+
+    pub(crate) fn random(&mut self,
+        random: &Rc<RefCell<crate::retail_random::RetailRandom>>,
+    ) -> Rc<RefCell<crate::retail_random::RetailRandom>> {
+        let key = Rc::as_ptr(random);
+        self.randoms.entry(key)
+            .or_insert_with(|| Rc::new(RefCell::new(random.borrow().clone())))
+            .clone()
+    }
+}
+
+impl CooldownCache {
+    fn clone_snapshot(&self, ctx: &mut SnapshotCtx) -> Self {
+        let state = match &*self.state.borrow() {
+            CooldownState::Blocked => CooldownState::Blocked,
+            CooldownState::Timer(timer) => CooldownState::Timer(ctx.timer(timer)),
+            CooldownState::Until(until) => CooldownState::Until(*until),
+        };
+        Self { generation: Cell::new(self.generation.get()), ready: Cell::new(self.ready.get()),
+            state: RefCell::new(state) }
+    }
+}
+
+impl PendingSkill {
+    fn clone_snapshot(&self, ctx: &mut SnapshotCtx) -> Self {
+        Self {
+            random_activation_order: self.random_activation_order,
+            detail_index: self.detail_index,
+            priority: self.priority,
+            skill_id: self.skill_id.clone(),
+            numeric_skill_id: self.numeric_skill_id,
+            has_green_tag: self.has_green_tag,
+            perspective: self.perspective,
+            rarity: self.rarity,
+            trigger: self.trigger,
+            extra_condition: self.extra_condition.clone(),
+            prerequisite: self.prerequisite.clone(),
+            prerequisite_satisfied: self.prerequisite_satisfied,
+            cooldown: self.cooldown,
+            cooldown_key: self.cooldown_key.clone(),
+            windows: self.windows.clone(),
+            effects: self.effects.clone(),
+            anyskill_nodes: self.anyskill_nodes.clone(),
+            stateful_check: self.stateful_check,
+            cooldown_cache: self.cooldown_cache.clone_snapshot(ctx),
+            ghost: self.ghost,
+            ghost_fired: self.ghost_fired,
+        }
+    }
+}
+
+impl RunningSkill {
+    fn clone_snapshot(&self, ctx: &mut SnapshotCtx) -> Self {
+        Self {
+            detail_index: self.detail_index,
+            skill_id: self.skill_id.clone(),
+            numeric_skill_id: self.numeric_skill_id,
+            perspective: self.perspective,
+            rarity: self.rarity,
+            timer: ctx.timer(&self.timer),
+            delayed: self.delayed.clone(),
+            extend_on_overtake: self.extend_on_overtake,
+            extensions: self.extensions,
+            unapplied: self.unapplied,
+        }
+    }
+}
+
+impl ActiveSkill {
+    fn clone_snapshot(&self, ctx: &mut SnapshotCtx) -> Self {
+        Self {
+            token: self.token,
+            skill_id: self.skill_id.clone(),
+            perspective: self.perspective,
+            duration_timer: ctx.timer(&self.duration_timer),
+            modifier: self.modifier,
+            natural_deceleration: self.natural_deceleration,
+            effect_type: self.effect_type,
+        }
+    }
+}
+
+impl Clone for RaceSolver {
+    fn clone(&self) -> Self {
+        let mut ctx = SnapshotCtx::default();
+        self.clone_with(&mut ctx)
+    }
+}
+
+impl RaceSolver {
+    /// Install the hook pair a resumed race records through.
+    pub(crate) fn set_skill_hooks(&mut self, activate: SkillHook, deactivate: SkillHook) {
+        self.on_skill_activate = activate;
+        self.on_skill_deactivate = deactivate;
+    }
+
+    /// Swap the player's pending list from the incumbent's to the variant's:
+    /// keep unchanged records and this variant's ghost records, drop the rest,
+    /// turn the ghosts into owned skills and rebuild the armed-scan index.
+    /// A changed skill cannot have fired before the fork tick, so removing or
+    /// adopting its record leaves every other record's state untouched.
+    pub(crate) fn install_skill_set(&mut self, wire: &[(String, i32, bool)],
+        incumbent: &[(String, i32, bool)]) {
+        let target: BTreeSet<&str> = wire.iter().map(|(id, _, _)| id.as_str()).collect();
+        let owned: BTreeSet<&str> = incumbent.iter().map(|(id, _, _)| id.as_str()).collect();
+        let drops: BTreeSet<&str> = owned.iter().copied()
+            .filter(|id| !target.contains(id)).collect();
+        // Pseudo records ("asitame", "staminasyoubu") exist for every horse and
+        // are not wire skills, so they stay even though no wire list names them.
+        self.pending_skills.retain(|skill| {
+            let wire_id = !skill.skill_id.is_empty() && skill.skill_id.bytes().all(|b| b.is_ascii_digit());
+            !wire_id || target.contains(skill.skill_id.as_str())
+        });
+        for skill in &mut self.pending_skills {
+            if skill.ghost {
+                skill.ghost = false;
+                skill.ghost_fired = false;
+            }
+        }
+
+        // The builder numbers a skill's records by the wire position of its
+        // first occurrence, and the reservation pool sorts on that number.
+        // Recount from the candidate's wire list so the values match a full run.
+        let mut record_counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for skill in &self.pending_skills {
+            *record_counts.entry(skill.skill_id.as_str()).or_insert(0) += 1;
+        }
+        let mut first_index: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut cursor = 0usize;
+        for (id, _, _) in wire {
+            let count = record_counts.get(id.as_str()).copied().unwrap_or(0);
+            first_index.entry(id.as_str()).or_insert(cursor);
+            cursor += count;
+        }
+        // Pseudo records ("asitame", "staminasyoubu") sit after every wire
+        // record in the builder's list, so they get the next indices. They are
+        // not wire skills, so no wire list names them.
+        let mut extra_index = cursor;
+        for skill in &mut self.pending_skills {
+            let wire_id = !skill.skill_id.is_empty() && skill.skill_id.bytes().all(|b| b.is_ascii_digit());
+            if wire_id {
+                skill.random_activation_order = first_index.get(skill.skill_id.as_str()).copied();
+            } else {
+                skill.random_activation_order = Some(extra_index);
+                extra_index += 1;
+            }
+        }
+        let index_of = |skill: &PendingSkill| {
+            (skill.priority == 1, std::cmp::Reverse(skill.random_activation_order.unwrap_or(usize::MAX)))
+        };
+        self.pending_skills.sort_by_key(index_of);
+
+        // Rebuild the armed-scan index: every record starts unarmed and the
+        // next pass re-arms the ones the incumbent had already reached, in the
+        // same sequence order.
+        self.pending_seq = (0..self.pending_skills.len()).collect();
+        self.pending_queue = self.pending_skills.iter().enumerate()
+            .map(|(seq, skill)| (skill.trigger.start, seq)).collect();
+        self.pending_queue.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+        self.armed.clear();
+        self.skill_scan = SkillScanIndex::default();
+
+        if !drops.is_empty() {
+            self.pending_removal.retain(|key| !drops.contains(key.as_str()));
+            self.skill_cooldowns.retain(|key, _|
+                !drops.contains(key.split('#').next().unwrap_or(key.as_str())));
+            self.waiting_skill_cooldowns.retain(|key, _|
+                !drops.contains(key.split('#').next().unwrap_or(key.as_str())));
+            self.random_gold_reservations.retain(|id| !drops.contains(id.as_str()));
+            self.random_active_details.retain(|(id, _), _| !drops.contains(id.as_str()));
+            self.used_skills.retain(|id| !drops.contains(id.as_str()));
+        }
+    }
+
+    /// Copy every piece of mutable state. Skill hooks are left as no-ops: a
+    /// snapshot is resumed with the variant's own hook state installed.
+    pub(crate) fn clone_with(&self, ctx: &mut SnapshotCtx) -> Self {
+        Self {
+            retail: self.retail.as_ref().map(|retail| retail.clone_snapshot(ctx)),
+            retail_target_modifiers: self.retail_target_modifiers.clone(),
+            retail_accel_modifiers: self.retail_accel_modifiers.clone(),
+            modifier_token_counter: self.modifier_token_counter,
+            race_context: self.race_context.clone(),
+            horse: self.horse.clone(),
+            course: self.course,
+            hp: self.hp.clone_snapshot(ctx),
+            pacer: self.pacer.as_ref().map(|pacer| Box::new(pacer.clone_with(ctx))),
+            rng: self.rng,
+            gate_index: self.gate_index,
+            field_index: self.field_index,
+            initial_ability_activations: self.initial_ability_activations.clone(),
+            pending_skills: self.pending_skills.iter().map(|skill| skill.clone_snapshot(ctx)).collect(),
+            skill_scan: self.skill_scan.clone(),
+            pending_removal: self.pending_removal.clone(),
+            random_any_request: self.random_any_request,
+            random_gold_request: self.random_gold_request,
+            retail_initializing: self.retail_initializing,
+            retail_startup_repeat: self.retail_startup_repeat,
+            retail_stat_values: self.retail_stat_values,
+            random_gold_reservations: self.random_gold_reservations.clone(),
+            random_active_details: self.random_active_details.iter()
+                .map(|(key, timer)| (key.clone(), ctx.timer(timer))).collect(),
+            waiting_skill_cooldowns: self.waiting_skill_cooldowns.clone(),
+            cooldown_generation: self.cooldown_generation,
+            armed_scan: self.armed_scan,
+            pending_seq: self.pending_seq.clone(),
+            armed: self.armed.clone(),
+            pending_queue: self.pending_queue.clone(),
+            skill_detail_events: self.skill_detail_events.clone(),
+            additional_target_events: self.additional_target_events.clone(),
+            skill_target_events: self.skill_target_events.clone(),
+            used_skills: self.used_skills.clone(),
+            skill_cooldowns: self.skill_cooldowns.clone(),
+            running_skills: self.running_skills.iter().map(|skill| skill.clone_snapshot(ctx)).collect(),
+            pending_overtakes: self.pending_overtakes,
+            late_corner_overtakes: self.late_corner_overtakes,
+            phase_overtakes: self.phase_overtakes,
+            final_corner_overtakes: self.final_corner_overtakes,
+            overtake_target_time: self.overtake_target_time,
+            passing_targets: self.passing_targets.clone(),
+            overtake_target_no_order_up_time: self.overtake_target_no_order_up_time,
+            overtake_target_no_order_down_time: self.overtake_target_no_order_down_time,
+            activated_green_skills: self.activated_green_skills.clone(),
+            gorosi_rng: self.gorosi_rng,
+            pace_effect_rng: self.pace_effect_rng,
+            timers: self.timers.iter().map(|timer| ctx.timer(timer)).collect(),
+            accumulatetime: ctx.timer(&self.accumulatetime),
+            tick_index: self.tick_index,
+            ghost_ticks: self.ghost_ticks.clone(),
+            first_fire: self.first_fire.clone(),
+            gate_roll: self.gate_roll,
+            random_lot: self.random_lot,
+            phase: self.phase,
+            next_phase_transition: self.next_phase_transition,
+            active_target_speed_skills: self.active_target_speed_skills.iter()
+                .map(|skill| skill.clone_snapshot(ctx)).collect(),
+            active_current_speed_skills: self.active_current_speed_skills.iter()
+                .map(|skill| skill.clone_snapshot(ctx)).collect(),
+            active_accel_skills: self.active_accel_skills.iter()
+                .map(|skill| skill.clone_snapshot(ctx)).collect(),
+            active_lane_speed_skills: self.active_lane_speed_skills.iter()
+                .map(|skill| skill.clone_snapshot(ctx)).collect(),
+            active_aux_skills: self.active_aux_skills.iter()
+                .map(|skill| skill.clone_snapshot(ctx)).collect(),
+            activate_count: self.activate_count,
+            skill_activation_observers: RefCell::new(self.skill_activation_observers.borrow().clone()),
+            anyskill_observer: RefCell::new(self.anyskill_observer.borrow().clone()),
+            anyskill_result: RefCell::new(self.anyskill_result.borrow().clone()),
+            activate_count_heal: self.activate_count_heal,
+            activate_count_later_half: self.activate_count_later_half,
+            activate_count_last_frame: self.activate_count_last_frame,
+            activate_count_previous_tick: self.activate_count_previous_tick,
+            activate_total_at_tick_start: self.activate_total_at_tick_start,
+            activated_ids_previous_tick: self.activated_ids_previous_tick.clone(),
+            activated_ids_this_tick: self.activated_ids_this_tick.clone(),
+            additional_turn_floor: self.additional_turn_floor,
+            unapplied_running_skills: self.unapplied_running_skills,
+            retiring_additional_skills: self.retiring_additional_skills,
+            on_skill_activate: noop_hook(),
+            on_skill_deactivate: noop_hook(),
+            section_length: self.section_length,
+            is_pace_down: self.is_pace_down,
+            pos_keep_min_threshold: self.pos_keep_min_threshold,
+            pos_keep_max_threshold: self.pos_keep_max_threshold,
+            pos_keep_cooldown: self.pos_keep_cooldown,
+            pos_keep_check_interval: self.pos_keep_check_interval,
+            pos_keep_continue_distance: self.pos_keep_continue_distance,
+            pos_keep_effect_end: self.pos_keep_effect_end,
+            pos_keep_end: self.pos_keep_end,
+            pos_keep_speed_coef: self.pos_keep_speed_coef,
+            pos_keep_mode: self.pos_keep_mode,
+            pos_keep_effect_exit_distance: self.pos_keep_effect_exit_distance,
+            pos_keep_effect_start: self.pos_keep_effect_start,
+            modifiers_target_speed: self.modifiers_target_speed,
+            modifiers_current_speed: self.modifiers_current_speed,
+            modifiers_accel: self.modifiers_accel,
+            modifiers_one_frame_accel: self.modifiers_one_frame_accel,
+            modifiers_special_skill_duration_scaling: self.modifiers_special_skill_duration_scaling,
+            modifiers_kakari_chance: self.modifiers_kakari_chance,
+            start_delay: self.start_delay,
+            pos: self.pos,
+            accel: self.accel,
+            current_speed: self.current_speed,
+            target_speed: self.target_speed,
+            is_downhill_mode: self.is_downhill_mode,
+            is_last_spurt: self.is_last_spurt,
+            actual_last_spurt_start_time: self.actual_last_spurt_start_time,
+            actual_last_spurt_start_distance: self.actual_last_spurt_start_distance,
+            lane: self.lane,
+            lane_target: self.lane_target,
+            lane_change_speed: self.lane_change_speed,
+            extra_move_lane: self.extra_move_lane,
+            blocked_front_timer: self.blocked_front_timer.clone(),
+            blocked_side_timer: self.blocked_side_timer.clone(),
+            blocked_all_timer: self.blocked_all_timer.clone(),
+            infront_near_lane_timer: self.infront_near_lane_timer.clone(),
+            behind_near_lane_timer: self.behind_near_lane_timer.clone(),
+            behind_near_lane_set1_timer: self.behind_near_lane_set1_timer.clone(),
+            moved_lane_this_tick: self.moved_lane_this_tick,
+            move_lane_continue_time: self.move_lane_continue_time,
+            move_lane_continue_direction: self.move_lane_continue_direction,
+            experimental_later_stamina_mechanics: self.experimental_later_stamina_mechanics,
+            spot_struggle_active: self.spot_struggle_active,
+            cp_acc: self.cp_acc,
+            cp_clean: self.cp_clean.clone(),
+            cp_struggle: self.cp_struggle,
+            cp_accel_token: self.cp_accel_token,
+            cp_kakari: self.cp_kakari,
+            cp_activating: self.cp_activating,
+            spot_struggle_started: self.spot_struggle_started,
+            spot_struggle_distance_exited: self.spot_struggle_distance_exited,
+            spot_struggle_cutoff_latched: self.spot_struggle_cutoff_latched,
+            spot_struggle_entry_closed: self.spot_struggle_entry_closed,
+            spot_struggle_timer: ctx.timer(&self.spot_struggle_timer),
+            spot_struggle_modifier: self.spot_struggle_modifier,
+            compete_spurt_active: self.compete_spurt_active,
+            compete_spurt_timer: ctx.timer(&self.compete_spurt_timer),
+            compete_spurt_cooldown: ctx.timer(&self.compete_spurt_cooldown),
+            compete_spurt_modifier: self.compete_spurt_modifier,
+            secure_lead_active: self.secure_lead_active,
+            secure_lead_timer: ctx.timer(&self.secure_lead_timer),
+            secure_lead_cooldown: ctx.timer(&self.secure_lead_cooldown),
+            secure_lead_modifier: self.secure_lead_modifier,
+            stamina_keep_active: self.stamina_keep_active,
+            duel_continuous_timer: self.duel_continuous_timer,
+            duel_proximity: self.duel_proximity.clone(),
+            duel_target_index: self.duel_target_index,
+            duel_active: self.duel_active,
+            duel_group: self.duel_group,
+            compete_fight_count: self.compete_fight_count,
+            duel_timer: ctx.timer(&self.duel_timer),
+            duel_target_speed_modifier: self.duel_target_speed_modifier,
+            duel_accel_modifier: self.duel_accel_modifier,
+            min_speed: self.min_speed,
+            start_dash: self.start_dash,
+            n_hills: self.n_hills,
+            hill_start: self.hill_start.clone(),
+            hill_end: self.hill_end.clone(),
+            hill_idx: self.hill_idx,
+            hill_rng: self.hill_rng.clone(),
+            downhill_timer: ctx.timer(&self.downhill_timer),
+            slope_per: self.slope_per,
+            base_target_speed: self.base_target_speed,
+            last_spurt_speed: self.last_spurt_speed,
+            last_spurt_transition: self.last_spurt_transition,
+            last_spurt_calc_count: self.last_spurt_calc_count,
+            last_spurt_calc_result: self.last_spurt_calc_result,
+            kakari_start: self.kakari_start,
+            kakari_duration: self.kakari_duration,
+            kakari_timer: ctx.timer(&self.kakari_timer),
+            is_kakari: self.is_kakari,
+            rushing_mode: self.rushing_mode,
+            position_keep_rushing: self.position_keep_rushing,
+            temptation_count: self.temptation_count,
+            section_modifier: self.section_modifier.clone(),
+            base_accel: self.base_accel,
+            order_band_in_200: self.order_band_in_200.clone(),
+            order_band_in_400: self.order_band_in_400.clone(),
+            order_band_in_500: self.order_band_in_500.clone(),
+            order_band_in_800: self.order_band_in_800.clone(),
+            order_band_out_200: self.order_band_out_200.clone(),
+            order_band_out_400: self.order_band_out_400.clone(),
+            order_band_out_500: self.order_band_out_500.clone(),
+            order_band_out_700: self.order_band_out_700.clone(),
+        }
+    }
+}
 
 #[cfg(test)]
 mod movement_tests {

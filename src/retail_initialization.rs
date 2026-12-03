@@ -423,6 +423,7 @@ pub fn initialize_cached(seed:i32,horses:&[Value],course:&Value,skills:&Value,pa
     Ok(Initialization {horses:rows,stages,rng})
 }
 
+#[derive(Clone)]
 struct PreparedTrigger {
     skill_id: String,
     alternative: usize,
@@ -431,12 +432,57 @@ struct PreparedTrigger {
     argument: i32,
 }
 
+#[derive(Clone)]
 struct PreparedHorse {
     triggers: Vec<PreparedTrigger>,
     skills: Vec<(String, bool)>,
     delay_modifiers: Vec<(String, Vec<f32>)>,
     wisdom_chance: f32,
     force_coefficient: f32,
+}
+
+impl PreparedHorse {
+    fn new(horse: &Value, skills: &Value, parameters: &Value) -> Result<Self, String> {
+        let styles = ["", "RunningOut", "Proceding", "Insertion", "Chasing"];
+        let mut triggers = Vec::new();
+        let mut checks = Vec::new();
+        let mut delay_modifiers = Vec::new();
+        for entry in horse.get_array("skills")? {
+            let sid = skill_id(entry)?;
+            let skill = field(skills, &sid)?;
+            let alternatives = skill.get_array("alternatives")?;
+            for (alternative, alt) in alternatives.iter().enumerate() {
+                for column in ["precondition", "condition"] {
+                    for (name, operator, argument) in terms(alt.get(column).and_then(Value::as_str).unwrap_or("")) {
+                        if !name.contains("random") { continue; }
+                        if operator != "==" { return Err(format!("Untraced retail random operator: {name}{operator}")); }
+                        triggers.push(PreparedTrigger { skill_id: sid.clone(), alternative,
+                            field: column.into(), name, argument });
+                    }
+                }
+            }
+            checks.push((sid.clone(), skill.get_i64("wisdomCheck")? == 1));
+            let mut modifiers = Vec::new();
+            for alt in alternatives {
+                if alt.get_str("condition")? != "always==1"
+                    || !alt.get("precondition").and_then(Value::as_str).unwrap_or("").is_empty() { continue; }
+                for effect in alt.get_array("effects")? {
+                    if effect.get_i64("type")? == 10 && effect.get_i64("target")? == 1 {
+                        let removal = (10000.0 - effect.get_f64("modifier")?) as f32 / 10000.0;
+                        modifiers.push(1.0 - removal);
+                    }
+                }
+            }
+            delay_modifiers.push((sid, modifiers));
+        }
+        let style = horse.get_i64("running_style")?;
+        Ok(PreparedHorse { triggers, skills: checks, delay_modifiers,
+            wisdom_chance: (100.0 - 9000.0 / number(horse, "base_wisdom")?).max(20.0),
+            force_coefficient: if (1..=4).contains(&style) {
+                number(parameters, &format!("forceInMoveTargetSpeedAdd{}", styles[style as usize]))?
+            } else { 0.0 },
+        })
+    }
 }
 
 /// Seed-independent decoding only. Trigger sampling and all random draws remain
@@ -452,51 +498,26 @@ pub(crate) struct PreparedInitialization {
 impl PreparedInitialization {
     pub(crate) fn new(horses: &[Value], course: &Value, skills: &Value, parameters: &Value,
         paired: bool) -> Result<Self, String> {
-        let styles = ["", "RunningOut", "Proceding", "Insertion", "Chasing"];
         let mut prepared = Vec::with_capacity(horses.len());
         for horse in horses {
-            let mut triggers = Vec::new();
-            let mut checks = Vec::new();
-            let mut delay_modifiers = Vec::new();
-            for entry in horse.get_array("skills")? {
-                let sid = skill_id(entry)?;
-                let skill = field(skills, &sid)?;
-                let alternatives = skill.get_array("alternatives")?;
-                for (alternative, alt) in alternatives.iter().enumerate() {
-                    for column in ["precondition", "condition"] {
-                        for (name, operator, argument) in terms(alt.get(column).and_then(Value::as_str).unwrap_or("")) {
-                            if !name.contains("random") { continue; }
-                            if operator != "==" { return Err(format!("Untraced retail random operator: {name}{operator}")); }
-                            triggers.push(PreparedTrigger { skill_id: sid.clone(), alternative,
-                                field: column.into(), name, argument });
-                        }
-                    }
-                }
-                checks.push((sid.clone(), skill.get_i64("wisdomCheck")? == 1));
-                let mut modifiers = Vec::new();
-                for alt in alternatives {
-                    if alt.get_str("condition")? != "always==1"
-                        || !alt.get("precondition").and_then(Value::as_str).unwrap_or("").is_empty() { continue; }
-                    for effect in alt.get_array("effects")? {
-                        if effect.get_i64("type")? == 10 && effect.get_i64("target")? == 1 {
-                            let removal = (10000.0 - effect.get_f64("modifier")?) as f32 / 10000.0;
-                            modifiers.push(1.0 - removal);
-                        }
-                    }
-                }
-                delay_modifiers.push((sid, modifiers));
-            }
-            let style = horse.get_i64("running_style")?;
-            prepared.push(PreparedHorse { triggers, skills: checks, delay_modifiers,
-                wisdom_chance: (100.0 - 9000.0 / number(horse, "base_wisdom")?).max(20.0),
-                force_coefficient: if (1..=4).contains(&style) {
-                    number(parameters, &format!("forceInMoveTargetSpeedAdd{}", styles[style as usize]))?
-                } else { 0.0 },
-            });
+            prepared.push(PreparedHorse::new(horse, skills, parameters)?);
         }
         Ok(Self { horses: prepared, course: course.clone(),
             force_span: number(parameters, "forceInMoveTargetSpeedAddRandomRange")?,
             start_delay_max: number(parameters, "startDelayMax")?, paired })
+    }
+
+    /// The same plan with one runner's seed-independent facts replaced. The
+    /// field-wide pass order is unchanged, so a resumed draw sequence matches a
+    /// plan built from that runner's skill set at preparation time.
+    pub(crate) fn with_player(&self, index: usize, horse: &Value, skills: &Value,
+        parameters: &Value) -> Result<Self, String> {
+        let mut next = Self { horses: self.horses.clone(), course: self.course.clone(),
+            force_span: self.force_span, start_delay_max: self.start_delay_max, paired: self.paired };
+        let slot = next.horses.get_mut(index)
+            .ok_or_else(|| format!("initialization runner {index} is outside the field"))?;
+        *slot = PreparedHorse::new(horse, skills, parameters)?;
+        Ok(next)
     }
 
     pub(crate) fn initialize(&self, seed: i32) -> Result<Initialization, String> {

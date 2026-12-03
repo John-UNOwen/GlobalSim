@@ -88,6 +88,11 @@ impl<'a> FrameCollector<'a> {
         if self.worker.is_none() { self.numeric.reserve(frames); }
     }
 
+    /// Frames captured so far (the numeric store is empty on the encoded path).
+    pub fn raw_len(&self) -> usize {
+        self.numeric.raw_len()
+    }
+
     pub fn capture(&mut self, t: f64, sample: impl FnMut(usize) -> [f64; 6]) -> Result<(), String> {
         if self.worker.is_none() {
             self.numeric.capture(t, sample);

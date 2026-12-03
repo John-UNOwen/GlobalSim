@@ -33,6 +33,8 @@ pub struct PreparedRace {
     ghosts: Vec<retail_initialization::ExtraSkillFacts>,
     /// The player's wisdom lottery chance, as `initialize` reads it.
     ghost_chance: f32,
+    /// The raw skill table, for fork eligibility checks and variant setup.
+    raw_skills: Rc<Value>,
     /// One roster cache per gate for the gated run path. The field order, and
     /// so the per-runner roster rows, differ per gate.
     gate_rosters: Vec<Option<PreparedRoster>>,
@@ -162,6 +164,7 @@ impl PreparedRace {
         Ok(Self { spec, skills, initialization, retail_sections, retail_runtime, paired_streams,
             world_geometry, startup_pass, retain_all_frames: input.get("retainAllFrames").and_then(Value::as_bool) == Some(true),
             gate_perm, signature: input.get("dataSignature").cloned(), roster: None, ghosts, ghost_chance,
+            raw_skills: Rc::new(raw_skills.clone()),
             gate_rosters: (0..gate_roster_count).map(|_| None).collect() })
     }
 
@@ -273,6 +276,317 @@ impl PreparedRace {
         if let Some(perm) = &self.gate_perm { restore_request_order(&mut value, perm); }
         Ok(value)
     }
+
+    /// One incumbent race plus one forked race per variant. Each variant's
+    /// reply is what a plain run of its own skill set would answer; a variant
+    /// whose changed skills never fire copies the incumbent's reply without
+    /// the ghost tick keys (it charges no race). `reduced_reply` and
+    /// `capture_frames` follow the compact and full entry conventions.
+    pub fn run_fork(&mut self, seed: i64, variants_json: &str, capture_frames: bool,
+        reduced_reply: bool) -> Result<ForkReplies, String> {
+        self.run_fork_at(seed, None, variants_json, capture_frames, reduced_reply)
+    }
+
+    /// `run_fork` for a seed raced at its own gate from the gate-0 request.
+    /// The replies are byte-identical to a request prepared for that gate,
+    /// the same contract `run_gated` holds.
+    pub fn run_fork_gated(&mut self, seed: i64, gate: i32, variants_json: &str,
+        capture_frames: bool, reduced_reply: bool) -> Result<ForkReplies, String> {
+        self.run_fork_at(seed, Some(gate), variants_json, capture_frames, reduced_reply)
+    }
+
+    fn run_fork_at(&mut self, seed: i64, gate: Option<i32>, variants_json: &str,
+        capture_frames: bool, reduced_reply: bool) -> Result<ForkReplies, String> {
+        let variants = parse_fork_variants(variants_json)?;
+        if variants.is_empty() {
+            return Ok(ForkReplies::refused("no variants"));
+        }
+        if !self.spec.tick_fields {
+            return Err("run_fork requires ghostSkills in the prepared request".to_string());
+        }
+        let mut spec = self.spec.clone();
+        spec.seed = seed;
+        let mut order = None;
+        if let Some(gate) = gate {
+            let gate = usize::try_from(gate).map_err(|_| "gate must be non-negative".to_string())?;
+            let gate_order = self.gated_order(gate)?;
+            Self::reorder_horses(&mut spec.horses, &gate_order);
+            spec.player_horse_index = gate;
+            for (position, horse) in spec.horses.iter_mut().enumerate() { horse.gate_index = position as i32; }
+            order = Some(gate_order);
+        }
+        let seed32 = i32::try_from(seed).map_err(|_| "Retail seed must be a signed 32-bit integer".to_string())?;
+        let mut initialization = self.initialization.as_ref().map(|plan| match &order {
+            Some(order) => plan.initialize_permuted(seed32, order),
+            None => plan.initialize(seed32),
+        }).transpose()?;
+        if let Some(init) = initialization.as_mut() {
+            // Keyed substreams only, so the incumbent keeps its own trajectory.
+            let course = bundled_courses()?.get(&spec.course_id.to_string())
+                .ok_or("Missing retail course")?;
+            let player = spec.player_horse_index;
+            let row = init.horses.get_mut(player).ok_or("player index outside the field")?;
+            for facts in &self.ghosts {
+                retail_initialization::apply_extra_skill(row, seed32, player, facts, course, self.ghost_chance)?;
+            }
+        }
+        if let Some(reason) = self.fork_seed_refusal(&spec)? {
+            return Ok(ForkReplies::refused(&reason));
+        }
+        let mut variant_specs = Vec::with_capacity(variants.len());
+        for variant in &variants {
+            let fallback = self.fork_variant_refusal(&spec, variant)?;
+            variant_specs.push(fork::VariantSpec {
+                id: variant.id.clone(), skills: variant.skills.clone(), fallback,
+            });
+        }
+        let inputs = fork::RunInputs {
+            spec: &spec,
+            conditions: conditions(),
+            retail: initialization.as_ref(),
+            retail_sections: self.retail_sections,
+            retail_runtime: self.retail_runtime,
+            paired_streams: self.paired_streams,
+            startup_pass: self.startup_pass,
+            world_geometry: self.world_geometry.clone(),
+            capture_frames,
+            reduced_reply,
+            retain_all_frames: self.retain_all_frames,
+        };
+        let gate_order_ref = order.clone();
+        let mut variant_init = |variant_spec: &RaceSpec| {
+            self.variant_initialization(variant_spec, seed32, gate_order_ref.as_deref())
+        };
+        let outcome = race_solver_builder::with_skills(self.skills.clone(), || {
+            fork::run(&inputs, seed, &variant_specs, &mut variant_init)
+        })?;
+        // A gated reply keeps the gate order, like `run_gated`. Only a request
+        // that was itself reordered at preparation (legacy gate key) restores.
+        let perm = self.gate_perm.as_ref();
+        let ack = |value: Value| self.acknowledge(value, initialization.is_some(), perm);
+        let mut replies = Vec::with_capacity(outcome.variants.len());
+        for variant in outcome.variants {
+            replies.push(ForkVariantReply {
+                id: variant.id,
+                reply: variant.reply.map(|reply| split_reply(ack(reply))),
+                fork_tick: variant.fork_tick,
+                copied: variant.copied,
+                fallback: variant.fallback,
+                races: variant.races,
+            });
+        }
+        Ok(ForkReplies {
+            incumbent: Some(split_reply(ack(outcome.incumbent))),
+            variants: replies,
+            races: outcome.races,
+            fallback: None,
+        })
+    }
+
+    /// The reply keys a prepared run adds around `run_race`.
+    fn acknowledge(&self, mut value: Value, initialization: bool, perm: Option<&Vec<usize>>) -> Value {
+        if let Value::Object(map) = &mut value {
+            map.insert("experimentalRetailInitialization".into(), Value::Bool(initialization));
+            if self.paired_streams { map.insert("pairedRandomStreams".into(), Value::Bool(true)); }
+            if let Some(signature) = &self.signature { map.insert("dataSignature".into(), signature.clone()); }
+        }
+        if let Some(perm) = perm { restore_request_order(&mut value, perm); }
+        value
+    }
+
+    /// A fresh retail initialization for one variant's skill set. A plain run
+    /// of that set reads its own start-delay factors and skill facts, so a
+    /// fallback race cannot reuse the incumbent's row. Only the player's row is
+    /// rebuilt and the seed-independent plan is shared with the incumbent.
+    fn variant_initialization(&self, spec: &RaceSpec, seed: i32, order: Option<&[usize]>)
+        -> Result<retail_initialization::Initialization, String> {
+        let base = self.initialization.as_ref()
+            .ok_or("fork requires retail initialization")?;
+        let player = spec.player_horse_index;
+        let horse = spec.horses.get(player).ok_or("player index outside the field")?;
+        let horse_json = json::obj(vec![
+            ("skills", Value::Array(horse.skills.iter().map(|(sid, level, _)| json::obj(vec![
+                ("skill_id", json::num(sid.parse::<f64>().unwrap_or(0.))),
+                ("level", json::num(*level as f64)),
+            ])).collect())),
+            ("base_wisdom", json::num(race_solver_builder::ranked_base_stat(
+                horse.wisdom, horse.mood, horse.team_rank) as f64)),
+            ("running_style", json::num(Strategy::parse_str(&horse.strategy_str)?.base_running_style() as f64)),
+        ]);
+        let parameters = bundled_parameters()?.get("parameters").ok_or("Missing retail parameters")?;
+        let plan = base.with_player(self.spec.player_horse_index, &horse_json, &self.raw_skills, parameters)?;
+        match order {
+            Some(order) => plan.initialize_permuted(seed, order),
+            None => plan.initialize(seed),
+        }
+    }
+
+    /// Refuse the whole seed when a ghost changes a field-level skill count
+    /// another runner's condition reads: the incumbent's record would not be
+    /// the plain build's record.
+    fn fork_seed_refusal(&self, spec: &RaceSpec) -> Result<Option<String>, String> {
+        for (id, _, _) in &spec.ghosts {
+            if self.skill_count_read_by_other(spec, id, spec.player_horse_index) {
+                return Ok(Some(format!("ghost skill {id} changes same_skill_horse_count")));
+            }
+        }
+        Ok(None)
+    }
+
+    fn fork_variant_refusal(&self, spec: &RaceSpec, variant: &ForkVariant)
+        -> Result<Option<String>, String> {
+        let player = spec.player_horse_index;
+        let base: BTreeSet<&str> = spec.horses[player].skills.iter()
+            .map(|(id, _, _)| id.as_str()).collect();
+        let target: BTreeSet<&str> = variant.skills.iter()
+            .map(|(id, _, _)| id.as_str()).collect();
+        let adds: Vec<&str> = target.iter().copied().filter(|id| !base.contains(*id)).collect();
+        let drops: Vec<&str> = base.iter().copied().filter(|id| !target.contains(*id)).collect();
+        let ghosts: BTreeSet<&str> = spec.ghosts.iter().map(|(id, _, _)| id.as_str()).collect();
+        for add in &adds {
+            if !ghosts.contains(*add) {
+                return Err(format!("fork: variant {} adds skill {add}, which ghostSkills does not list",
+                    variant.id));
+            }
+        }
+        let base_style = Strategy::parse_str(&spec.horses[player].strategy_str)?;
+        let nige = base_style.base_running_style() == 1;
+        let field_pool = self.field_has_random_pool(spec);
+        for id in adds.iter().chain(drops.iter()) {
+            let effects = self.raw_effect_types(id);
+            if effects.iter().any(|&kind| kind == 6) && nige {
+                return Ok(Some(format!("skill {id} flips the Runaway style")));
+            }
+            if effects.iter().any(|&kind| kind == 37 || kind == 38) {
+                return Ok(Some(format!("skill {id} is a random-activation reservation")));
+            }
+            if field_pool && self.pool_eligible(id) {
+                return Ok(Some(format!("skill {id} can enter a random-activation pool")));
+            }
+        }
+        for drop in &drops {
+            for runner in 0..spec.horses.len() {
+                if runner == player { continue; }
+                if spec.horses[runner].skills.iter().any(|(id, _, _)| id == drop)
+                    && self.raw_reads_skill_count(drop) {
+                    return Ok(Some(format!("dropping {drop} changes same_skill_horse_count")));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn skill_count_read_by_other(&self, spec: &RaceSpec, id: &str, player: usize) -> bool {
+        self.raw_reads_skill_count(id) && spec.horses.iter().enumerate()
+            .any(|(index, horse)| index != player && horse.skills.iter().any(|(sid, _, _)| sid == id))
+    }
+
+    fn raw_reads_skill_count(&self, id: &str) -> bool {
+        let Some(definition) = self.raw_skills.get(id) else { return false; };
+        let Some(alternatives) = definition.get("alternatives").and_then(Value::as_array) else { return false; };
+        alternatives.iter().any(|alternative| {
+            ["precondition", "condition"].iter().any(|key| {
+                alternative.get(key).and_then(Value::as_str)
+                    .is_some_and(|text| text.contains("same_skill_horse_count"))
+            })
+        })
+    }
+
+    fn raw_effect_types(&self, id: &str) -> Vec<i64> {
+        let mut out = Vec::new();
+        let Some(definition) = self.raw_skills.get(id) else { return out; };
+        let Some(alternatives) = definition.get("alternatives").and_then(Value::as_array) else { return out; };
+        for alternative in alternatives {
+            if let Some(effects) = alternative.get("effects").and_then(Value::as_array) {
+                for effect in effects {
+                    if let Some(kind) = effect.get("type").and_then(Value::as_f64) {
+                        out.push(kind as i64);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn pool_eligible(&self, id: &str) -> bool {
+        let Some(definition) = self.raw_skills.get(id) else { return false; };
+        let rarity = definition.get("rarity").and_then(Value::as_f64).unwrap_or(0.) as i64;
+        matches!(rarity, 1 | 2 | 6) && race_solver_builder::random_activation_is_general(id)
+    }
+
+    fn field_has_random_pool(&self, spec: &RaceSpec) -> bool {
+        spec.horses.iter().any(|horse| horse.skills.iter().any(|(id, _, _)| {
+            self.raw_effect_types(id).iter().any(|&kind| matches!(kind, 36 | 37 | 38))
+        }))
+    }
+}
+
+pub struct ForkVariant {
+    pub id: String,
+    pub skills: Vec<(String, i32, bool)>,
+}
+
+/// One reply split into metadata JSON plus the GSIMRP01 frame packet, which is
+/// what the wrappers build a compact record from without materializing frames.
+pub struct ForkRecord {
+    pub meta: String,
+    pub packet: Vec<u8>,
+}
+
+pub struct ForkVariantReply {
+    pub id: String,
+    pub reply: Option<ForkRecord>,
+    pub fork_tick: i64,
+    pub copied: bool,
+    pub fallback: Option<String>,
+    pub races: i64,
+}
+
+pub struct ForkReplies {
+    pub incumbent: Option<ForkRecord>,
+    pub variants: Vec<ForkVariantReply>,
+    pub races: i64,
+    /// Set when the seed was not raced at all and the caller must use the
+    /// ordinary entry.
+    pub fallback: Option<String>,
+}
+
+fn split_reply(mut value: Value) -> ForkRecord {
+    let mut meta = String::new();
+    let mut packet = Vec::new();
+    crate::binary_replay::encode(&mut value, &mut meta, &mut packet);
+    ForkRecord { meta, packet }
+}
+
+impl ForkReplies {
+    fn refused(reason: &str) -> Self {
+        Self { incumbent: None, variants: Vec::new(), races: 0, fallback: Some(reason.to_string()) }
+    }
+}
+
+fn parse_fork_variants(text: &str) -> Result<Vec<ForkVariant>, String> {
+    let value = json::parse(text)?;
+    let entries = value.as_array().ok_or("fork variants must be an array")?;
+    let mut variants = Vec::with_capacity(entries.len());
+    let mut ids = BTreeSet::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let id = match entry.get("id") {
+            Some(Value::String(id)) => id.clone(),
+            Some(_) => return Err("fork variant id must be a string".to_string()),
+            None => format!("v{index}"),
+        };
+        if !ids.insert(id.clone()) {
+            return Err(format!("fork variant id {id} is duplicated"));
+        }
+        let skills_raw = entry.get("skills").and_then(Value::as_array)
+            .ok_or_else(|| format!("fork variant {id} needs a skills array"))?;
+        let mut skills = Vec::with_capacity(skills_raw.len());
+        for skill in skills_raw {
+            skills.push(crate::skill_id_and_level(skill)?);
+        }
+        variants.push(ForkVariant { id, skills });
+    }
+    Ok(variants)
 }
 
 /// Owned output. Frame views borrow this result and remain valid until it drops.
@@ -383,6 +697,200 @@ mod ghost_tick_tests {
 }
 
 #[cfg(test)]
+mod fork_tests {
+    use super::*;
+
+    /// The example race with the retail runtime and the player's skill list.
+    fn request(skills: &[i64], ghosts: &[i64]) -> Value {
+        let line = include_str!("../examples/race.jsonl").trim();
+        let mut base = json::parse(line).expect("example request parses");
+        if let Value::Object(map) = &mut base {
+            map.insert("experimentalRetailRuntime".into(), Value::Bool(true));
+            map.insert("experimentalRetailInitialization".into(), Value::Bool(true));
+            map.insert("experimentalRetailSections".into(), Value::Bool(true));
+            map.insert("pairedRandomStreams".into(), Value::Bool(true));
+            map.insert("retainAllFrames".into(), Value::Bool(true));
+            let pi = map.get("playerHorseIndex").and_then(Value::as_f64).unwrap_or(0.) as usize;
+            if let Some(Value::Array(horses)) = map.get_mut("horses") {
+                if let Some(Value::Object(horse)) = horses.get_mut(pi) {
+                    horse.insert("skills".into(), json::arr(skills.iter().map(|&id| json::obj(vec![
+                        ("skillId", json::num(id as f64)), ("level", json::num(1.))])).collect()));
+                }
+            }
+            if !ghosts.is_empty() {
+                map.insert("ghostSkills".into(), json::arr(ghosts.iter().map(|&id| json::obj(vec![
+                    ("skillId", json::num(id as f64)), ("level", json::num(1.))])).collect()));
+            }
+        }
+        base
+    }
+
+    /// The example race with one player stat overridden.
+    fn with_power(mut base: Value, power: f64) -> Value {
+        if let Value::Object(map) = &mut base {
+            let pi = map.get("playerHorseIndex").and_then(Value::as_f64).unwrap_or(0.) as usize;
+            if let Some(Value::Array(horses)) = map.get_mut("horses") {
+                if let Some(Value::Object(horse)) = horses.get_mut(pi) {
+                    horse.insert("power".into(), json::num(power));
+                }
+            }
+        }
+        base
+    }
+
+    fn fork_reply(race: &mut PreparedRace, seed: i64) -> (String, Vec<u8>) {
+        let mut meta = String::new();
+        let mut packet = Vec::new();
+        race.run(seed).expect("run").into_binary(&mut meta, &mut packet);
+        (meta, packet)
+    }
+
+    fn variants_json(entries: &[(String, Vec<i64>)]) -> String {
+        json::to_string(&json::arr(entries.iter().map(|(id, skills)| json::obj(vec![
+            ("id", Value::String(id.clone())),
+            ("skills", json::arr(skills.iter().map(|&sid| json::obj(vec![
+                ("skillId", json::num(sid as f64)), ("level", json::num(1.))])).collect())),
+        ])).collect()))
+    }
+
+    /// Every forked reply is byte-identical to a plain run of its own skill
+    /// set, including a copy (no changed skill fires) and a fallback (a
+    /// constructor-tick change).
+    #[test]
+    fn forked_replies_match_full_runs() {
+        let owned = [100011i64, 200011];
+        let ghosts = [203281i64, 200331];
+        let base = request(&owned, &ghosts);
+        let mut fork = PreparedRace::new(&json::to_string(&base)).expect("fork prepare");
+        let plans: Vec<(String, Vec<i64>)> = vec![
+            ("add-random".into(), owned.iter().copied().chain([200331]).collect()),
+            ("add-static".into(), owned.iter().copied().chain([203281]).collect()),
+            ("drop-first".into(), owned[1..].to_vec()),
+            ("multi".into(), owned[1..].iter().copied().chain([200331]).collect()),
+            ("unchanged".into(), owned.to_vec()),
+        ];
+        let payload = variants_json(&plans);
+        for seed in [20261115i64, 20261123, 1] {
+            let replies = fork.run_fork(seed, &payload, true, false).expect("fork run");
+            assert!(replies.fallback.is_none(), "seed {seed} fell back: {:?}", replies.fallback);
+            for (variant, (_, skills)) in replies.variants.iter().zip(&plans) {
+                let mut plain = PreparedRace::new(&json::to_string(&request(skills, &[])))
+                    .expect("plain prepare");
+                let (expected_meta, expected_packet) = fork_reply(&mut plain, seed);
+                let actual = variant.reply.as_ref().expect("variant reply");
+                assert_eq!(actual.meta, expected_meta, "seed {seed} variant {} metadata", variant.id);
+                assert_eq!(actual.packet, expected_packet, "seed {seed} variant {} frames", variant.id);
+                if variant.copied { assert_eq!(variant.fork_tick, -1); }
+            }
+        }
+    }
+
+    /// The incumbent reply is exactly what the same prepared request answers
+    /// on the ordinary entry.
+    #[test]
+    fn fork_incumbent_matches_a_plain_run() {
+        let owned = [100011i64, 200011, 200331];
+        let base = request(&owned, &[203281]);
+        let mut fork = PreparedRace::new(&json::to_string(&base)).expect("fork prepare");
+        let mut plain = PreparedRace::new(&json::to_string(&base)).expect("plain prepare");
+        let payload = variants_json(&[("v".into(), owned.iter().copied().chain([203281]).collect())]);
+        for seed in [20261115i64, 1] {
+            let replies = fork.run_fork(seed, &payload, true, false).expect("fork run");
+            let actual = replies.incumbent.as_ref().expect("incumbent");
+            let (expected_meta, expected_packet) = fork_reply(&mut plain, seed);
+            assert_eq!(actual.meta, expected_meta, "seed {seed} incumbent metadata");
+            assert_eq!(actual.packet, expected_packet, "seed {seed} incumbent frames");
+        }
+    }
+
+
+    fn gate_order(count: usize, gate: usize) -> Vec<usize> {
+        (0..count).map(|k| if k < gate { k + 1 } else if k == gate { 0 } else { k }).collect()
+    }
+
+    fn gate_request(base: &Value, gate: usize) -> String {
+        let horses = base.get_array("horses").expect("example horses").to_vec();
+        let order = gate_order(horses.len(), gate);
+        let mut reordered = Vec::with_capacity(horses.len());
+        for (position, &source) in order.iter().enumerate() {
+            let mut horse = horses[source].clone();
+            if let Value::Object(map) = &mut horse {
+                map.insert("gateIndex".into(), json::num(position as f64));
+            }
+            reordered.push(horse);
+        }
+        let mut value = base.clone();
+        if let Value::Object(map) = &mut value {
+            map.insert("horses".into(), Value::Array(reordered));
+            map.insert("playerHorseIndex".into(), json::num(gate as f64));
+        }
+        json::to_string(&value)
+    }
+
+    /// A gated fork keeps the gate order, exactly like `run_gated`. Only a
+    /// request reordered at preparation time is restored.
+    #[test]
+    fn gated_fork_replies_match_gate_prepared_runs() {
+        let owned = [100011i64, 200011, 100031];
+        let ghost = 200331i64;
+        let base = request(&owned, &[ghost]);
+        let seed = 20261115i64;
+        let gate = 3usize;
+        let mut fork = PreparedRace::new(&json::to_string(&base)).expect("fork prepare");
+        let payload = variants_json(&[("add".into(), owned.iter().copied().chain([ghost]).collect())]);
+        let replies = fork.run_fork_gated(seed, gate as i32, &payload, true, false).expect("gated fork");
+        let incumbent = replies.incumbent.as_ref().expect("incumbent");
+        let mut plain = PreparedRace::new(&gate_request(&base, gate)).expect("plain incumbent");
+        let (expected_meta, expected_packet) = fork_reply(&mut plain, seed);
+        assert_eq!(incumbent.meta, expected_meta, "gated incumbent metadata");
+        assert_eq!(incumbent.packet, expected_packet, "gated incumbent frames");
+        let variant_skills: Vec<i64> = owned.iter().copied().chain([ghost]).collect();
+        let plain_variant = gate_request(&request(&variant_skills, &[]), gate);
+        let mut plain = PreparedRace::new(&plain_variant).expect("plain variant");
+        let (expected_meta, expected_packet) = fork_reply(&mut plain, seed);
+        let variant = &replies.variants[0];
+        assert!(!variant.copied && variant.fallback.is_none(), "the added skill forks");
+        let actual = variant.reply.as_ref().expect("variant reply");
+        assert_eq!(actual.meta, expected_meta, "gated variant metadata");
+        assert_eq!(actual.packet, expected_packet, "gated variant frames");
+    }
+
+    #[test]
+    fn fork_refuses_variants_with_unlisted_adds() {
+        let owned = [100011i64, 200011];
+        let base = request(&owned, &[203281]);
+        let mut fork = PreparedRace::new(&json::to_string(&base)).expect("fork prepare");
+        let payload = variants_json(&[("v".into(), owned.iter().copied().chain([200331]).collect())]);
+        let error = fork.run_fork(20261115, &payload, true, true).err().expect("unlisted add refused");
+        assert!(error.contains("ghostSkills does not list"), "{error}");
+    }
+
+    /// A conserve-power release ("asitame") is a pseudo record that exists for
+    /// every horse. A variant that drops a wire skill must keep it, else the
+    /// last spurt loses its release and the record diverges.
+    #[test]
+    fn forked_reply_keeps_the_conserve_power_record() {
+        let owned = [100011i64, 200011, 200331];
+        let mut base = with_power(request(&owned, &[]), 1600.);
+        if let Value::Object(map) = &mut base {
+            map.insert("ghostSkills".into(), Value::Array(Vec::new()));
+        }
+        let mut fork = PreparedRace::new(&json::to_string(&base)).expect("fork prepare");
+        let skills = owned[..2].to_vec();
+        let payload = variants_json(&[("drop-last".into(), skills.clone())]);
+        let replies = fork.run_fork(1, &payload, true, false).expect("fork run");
+        let variant = &replies.variants[0];
+        let actual = variant.reply.as_ref().expect("variant reply");
+        assert!(!variant.copied && variant.fallback.is_none(), "the drop forks (tick {}, copied {}, fallback {:?})", variant.fork_tick, variant.copied, variant.fallback);
+        assert!(actual.meta.contains("\"conservePowerEvents\":[{"), "the incumbent releases conserve power");
+        let mut plain = PreparedRace::new(&json::to_string(&with_power(request(&skills, &[]), 1600.))).expect("plain prepare");
+        let (expected_meta, expected_packet) = fork_reply(&mut plain, 1);
+        assert_eq!(actual.meta, expected_meta, "conserve-power metadata");
+        assert_eq!(actual.packet, expected_packet, "conserve-power frames");
+    }
+}
+
+#[cfg(test)]
 mod gated_run_tests {
     use super::*;
 
@@ -489,10 +997,11 @@ mod gated_run_tests {
 mod session_table_tests {
     use super::*;
 
-    fn reply(race: &mut PreparedRace, seed: i64) -> String {
-        let mut out = String::new();
-        race.run(seed).expect("run").write_json(&mut out);
-        out
+    fn reply(race: &mut PreparedRace, seed: i64) -> (String, Vec<u8>) {
+        let mut meta = String::new();
+        let mut packet = Vec::new();
+        race.run(seed).expect("run").into_binary(&mut meta, &mut packet);
+        (meta, packet)
     }
 
     #[test]
@@ -515,4 +1024,7 @@ mod session_table_tests {
         clear_skill_table();
     }
 }
+
+
+
 

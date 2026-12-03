@@ -89,7 +89,7 @@ fn resort_by_position(order: &mut Vec<usize>, slot: &mut Vec<usize>, rows: &[(f3
 
 /// Reverse passing membership for the current ordered movement pass. A row
 /// changes only after its owner moves, or after a peer-mutating callback.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct PassingSnapshot {
     outgoing: Vec<u128>,
     incoming: Vec<u128>,
@@ -163,7 +163,7 @@ mod tests {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct TickBuffers {
     before: Vec<(f32, f32, bool)>,
     roster: Vec<retail_lane::Horse>,

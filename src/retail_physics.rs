@@ -528,7 +528,7 @@ pub struct HpState {
     pub downhill: bool,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct AdditiveReceiver {
     entries: Vec<(u64, f32)>,
 }

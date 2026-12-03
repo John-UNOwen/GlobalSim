@@ -342,6 +342,39 @@ pub enum HpPolicy {
 }
 
 impl HpPolicy {
+    /// State-copy clone for a race snapshot. The retail RNG is copied through
+    /// the snapshot context so the HP policy and the solver keep sharing it.
+    pub(crate) fn clone_snapshot(&self, ctx: &mut crate::race_solver::SnapshotCtx) -> Self {
+        match self {
+            HpPolicy::Noop => HpPolicy::Noop,
+            HpPolicy::Game(state) => HpPolicy::Game(state.clone_snapshot(ctx)),
+        }
+    }
+}
+
+impl GameHpState {
+    fn clone_snapshot(&self, ctx: &mut crate::race_solver::SnapshotCtx) -> Self {
+        Self {
+            distance: self.distance,
+            base_speed: self.base_speed,
+            ground_modifier: self.ground_modifier,
+            rng: self.rng,
+            max_hp: self.max_hp,
+            hp: self.hp,
+            guts_modifier: self.guts_modifier,
+            subpar_accept_chance: self.subpar_accept_chance,
+            retail: self.retail.as_ref().map(|retail| RetailHpConfig {
+                parameters: retail.parameters.clone(),
+                random: ctx.random(&retail.random),
+                guts_factor: retail.guts_factor,
+                wisdom: retail.wisdom,
+            }),
+            last_retail_spurt_plan: self.last_retail_spurt_plan,
+        }
+    }
+}
+
+impl HpPolicy {
     pub fn init(&mut self, horse: &HorseParameters) {
         if let HpPolicy::Game(g) = self {
             g.init(horse);

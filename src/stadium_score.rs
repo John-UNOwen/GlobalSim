@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 // Minimum cached CurOrder among exactly equal RunningStyle values.
 // Inputs are BASE styles: Runaway is Front Runner (1), not extended style 5.
 // Do not substitute rushing modes.
+#[derive(Clone)]
 pub struct StyleLeaders {
     groups: Vec<Vec<usize>>,
     leaders: Vec<bool>,
@@ -30,6 +31,7 @@ impl StyleLeaders {
     }
 }
 
+#[derive(Clone)]
 pub struct PositioningScore {
     previous_phase: i32,
     pub phases: Vec<i32>,
@@ -48,6 +50,7 @@ impl PositioningScore {
 
 // Read-only HorseScoreCalculator.UpdateScoreTemptation (Global RVA 0x35ac6b0).
 // Observe after the runner's update, before replay frames are thinned.
+#[derive(Clone)]
 pub struct RushingScore {
     remaining: f32,
     pub count: u32,

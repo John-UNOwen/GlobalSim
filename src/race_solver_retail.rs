@@ -514,6 +514,7 @@ struct AccelerationKey {
 }
 
 #[derive(Default)]
+#[derive(Clone)]
 struct AccelerationCache(Option<(Rc<Physics>, AccelerationKey, f32)>);
 
 impl AccelerationCache {
@@ -572,6 +573,74 @@ pub(crate) struct RetailRuntimeState {
     /// Course-constant phase starts and target-speed sections.
     phase_boundaries: [f32; 4],
     sections: retail_physics::SectionIndex,
+}
+
+impl RetailRuntimeConfig {
+    /// State-copy clone: the per-runner RNG is copied, the immutable physics
+    /// and geometry handles stay shared.
+    fn clone_snapshot(&self, ctx: &mut super::SnapshotCtx) -> Self {
+        Self {
+            physics: self.physics.clone(),
+            pace: self.pace.clone(),
+            lane: self.lane,
+            movement: self.movement,
+            rushing: self.rushing,
+            downhill: self.downhill,
+            random: ctx.random(&self.random),
+            geometry: self.geometry.clone(),
+            event_geometry: self.event_geometry.clone(),
+            empty_in_move: self.empty_in_move,
+            duel_distance: self.duel_distance,
+            duel_lane: self.duel_lane,
+            duel_speed_coefficients: self.duel_speed_coefficients,
+            duel_accel_coefficients: self.duel_accel_coefficients,
+            spot_speed_coefficients: self.spot_speed_coefficients,
+        }
+    }
+}
+
+impl RetailRuntimeState {
+    pub(crate) fn clone_snapshot(&self, ctx: &mut super::SnapshotCtx) -> Self {
+        Self {
+            skill_cooldowns: self.skill_cooldowns.iter()
+                .map(|(key, timer)| (key.clone(), ctx.timer(timer))).collect(),
+            config: Rc::new(self.config.clone_snapshot(ctx)),
+            rushing: self.rushing.clone(),
+            downhill: self.downhill.clone(),
+            slope: self.slope.clone(),
+            pace: self.pace.clone(),
+            lane: self.lane.clone(),
+            live_horses: self.live_horses.clone(),
+            live_roster_dirty: self.live_roster_dirty,
+            spurt: self.spurt.clone(),
+            force_in_coefficient: self.force_in_coefficient,
+            observed_speed: self.observed_speed,
+            duel_preupdate_speed: self.duel_preupdate_speed,
+            duel_preupdate_finished: self.duel_preupdate_finished,
+            duel_preupdate_final_straight: self.duel_preupdate_final_straight,
+            duel_goal_crossing_snapshot: self.duel_goal_crossing_snapshot,
+            minimum: self.minimum,
+            base_minimum: self.base_minimum,
+            acceleration: self.acceleration.clone(),
+            phase: self.phase,
+            lane_max: self.lane_max,
+            front_blocker: self.front_blocker,
+            world: self.world,
+            delay_remaining: self.delay_remaining,
+            prepared: self.prepared,
+            course_events_ready: self.course_events_ready,
+            corner: self.corner,
+            final_corner: self.final_corner,
+            last_straight_entered: self.last_straight_entered,
+            last_straight_entry_tick: self.last_straight_entry_tick,
+            pending_hp: self.pending_hp,
+            finished: self.finished,
+            hp_empty_on_race: self.hp_empty_on_race,
+            after_goal_time: self.after_goal_time,
+            phase_boundaries: self.phase_boundaries,
+            sections: self.sections,
+        }
+    }
 }
 
 impl RaceSolver {

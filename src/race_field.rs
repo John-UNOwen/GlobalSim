@@ -26,12 +26,13 @@ use crate::race_solver::{RaceSolver, SkillEffect, SkillRarity};
 #[path = "race_field_retail.rs"]
 mod retail_impl;
 
+#[derive(Clone)]
 struct ExternalEffect {
     source: usize, target: usize, skill_id: String, rarity: SkillRarity,
     effect: SkillEffect, duration: f64,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct RankBuffers {
     positions: Vec<f64>,
     indices: Vec<usize>,
@@ -64,6 +65,7 @@ pub(crate) fn is_skill_demerit(kind: i32, value: f64) -> bool {
 
 fn base_style(s: Strategy) -> usize { if s == Strategy::Oonige { 1 } else { s as usize } }
 
+#[derive(Clone)]
 pub struct RaceField {
     retail_block: Option<crate::retail_lane::BlockParameters>,
     retail_tick: RefCell<retail_impl::TickBuffers>,
