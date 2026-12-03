@@ -661,8 +661,9 @@ pub struct RaceSolverBuilder {
     wisdom_checks: bool,
     conditions: &'static BTreeMap<String, Condition>,
     skills: Vec<(String, Perspective, i32)>,
-    /// Player skills evaluated for their first would-fire tick only.
-    ghosts: Vec<(String, i32)>,
+    /// Player skills evaluated for their first would-fire tick only, each with
+    /// its wire position among the player's skills.
+    ghosts: Vec<(String, i32, usize)>,
     extra_skill_hooks: Vec<ExtraSkillHook>,
     pub race_context: crate::race_solver::RaceContext,
     pub retail_initialization: Option<crate::retail_initialization::HorseInitialization>,
@@ -791,8 +792,10 @@ impl RaceSolverBuilder {
 
     /// A ghost is built exactly like an owned skill so its windows, wisdom
     /// lottery and conditions are the candidate's, but it never applies.
-    pub fn add_ghost(&mut self, skill_id: &str, level: i32) -> &mut Self {
-        self.ghosts.push((skill_id.to_string(), level));
+    /// `order` is the wire index the skill has in the race that owns it, so
+    /// same-frame activation order and count thresholds match that race.
+    pub fn add_ghost(&mut self, skill_id: &str, level: i32, order: usize) -> &mut Self {
+        self.ghosts.push((skill_id.to_string(), level, order));
         self
     }
 
@@ -901,33 +904,39 @@ impl RaceSolverBuilder {
         let sampled = self.retail_initialization.as_ref().map(index_sampled_triggers);
         let mut skilldata: Vec<SkillData> = Vec::new();
         let retail = self.retail_initialization.as_ref();
+        // Ghosts join the owned list at their wire position, so the pending
+        // order matches the race that owns them and same-frame activation
+        // counts line up.
+        let mut sequence: Vec<(String, Perspective, i32, bool)> = Vec::new();
+        for position in 0..=self.skills.len() {
+            for (id, level, order) in &self.ghosts {
+                if (*order).min(self.skills.len()) == position {
+                    sequence.push((id.clone(), Perspective::Self_, *level, true));
+                }
+            }
+            if let Some((id, perspective, level)) = self.skills.get(position) {
+                sequence.push((id.clone(), *perspective, *level, false));
+            }
+        }
         let mut repeats: std::collections::HashMap<(&str, Perspective, i32), usize> = Default::default();
-        for (skill_id, perspective, level) in &self.skills {
+        for (skill_id, perspective, level, ghost) in &sequence {
             let repeat = repeats.entry((skill_id.as_str(), *perspective, *level)).or_default();
             let key = (skill_id.clone(), *perspective, *level, *repeat, trigger_horse.strategy as u8,
                 retail.is_some(), retail.is_some_and(|row| row.runtime_phase));
             *repeat += 1;
             if let Some(cached) = self.skill_cache.as_ref().and_then(|cache| cache.borrow().get(&key).cloned()) {
-                skilldata.extend(cached);
+                skilldata.extend(cached.into_iter().map(|mut sd| { sd.ghost = *ghost; sd }));
                 continue;
             }
             let used_samples = std::cell::Cell::new(false);
             let built = build_skill_data(&trigger_horse, &self.race_params, course, &whole_course, self.conditions, skill_id, *perspective, *level, false, retail, sampled.as_ref(), &used_samples)?;
             // Seed-sampled windows and checks with their own state stay per seed.
             if let Some(cache) = &self.skill_cache {
-                if !used_samples.get() && built.iter().all(|sd| !sd.stateful_check && !sd.stateful_prerequisite) {
+                if !ghost && !used_samples.get() && built.iter().all(|sd| !sd.stateful_check && !sd.stateful_prerequisite) {
                     cache.borrow_mut().insert(key, built.clone());
                 }
             }
-            skilldata.extend(built);
-        }
-        for (skill_id, level) in &self.ghosts {
-            // Same builder path and same sampled row as an owned skill, so the
-            // ghost's windows and wisdom roll are the candidate's own.
-            let built = build_skill_data(&trigger_horse, &self.race_params, course, &whole_course,
-                self.conditions, skill_id, Perspective::Self_, *level, false, retail, sampled.as_ref(),
-                &std::cell::Cell::new(true))?;
-            skilldata.extend(built.into_iter().map(|mut sd| { sd.ghost = true; sd }));
+            skilldata.extend(built.into_iter().map(|mut sd| { sd.ghost = *ghost; sd }));
         }
         // Usage 13 uses displayed raw stats, not adjusted stats or green buffs.
         let raw_max = [horse_desc.speed, horse_desc.stamina, horse_desc.power, horse_desc.guts, horse_desc.wisdom]
@@ -1083,7 +1092,7 @@ impl RaceSolverBuilder {
         let mut solver = RaceSolver::new(horse, course, solver_rng, skills, hp, None,
             self.on_skill_activate.take(), self.on_skill_deactivate.take(), self.gate_index,
             self.retail_initialization.as_ref().is_some_and(|row| row.runtime_phase),
-            self.ghosts.iter().map(|(id, _)| id.clone()).collect());
+            self.ghosts.iter().map(|(id, _, _)| id.clone()).collect());
         solver.race_context = self.race_context.clone();
         Ok(vec![solver])
     }

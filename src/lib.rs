@@ -257,8 +257,9 @@ struct RaceSpec {
     wisdom_checks: bool,
     experimental_grid: bool,
     single_mode: bool,
-    /// Player-only extra skills evaluated for their first would-fire tick.
-    ghosts: Vec<(String, i32)>,
+    /// Player-only extra skills evaluated for their first would-fire tick,
+    /// each with its wire position among the player's skills.
+    ghosts: Vec<(String, i32, usize)>,
     /// Whether the reply carries the ghost and first-fire tick fields.
     tick_fields: bool,
 }
@@ -353,7 +354,7 @@ fn parse_race_spec(v: &Value) -> Result<RaceSpec, String> {
         Some(value) => value.as_bool().ok_or("traceConservePower must be a boolean")?,
     };
     let tick_fields = v.get("ghostSkills").is_some();
-    let mut ghosts: Vec<(String, i32)> = Vec::new();
+    let mut ghosts: Vec<(String, i32, usize)> = Vec::new();
     if tick_fields {
         if v.get("pairedRandomStreams").and_then(Value::as_bool) != Some(true) {
             return Err("ghostSkills requires pairedRandomStreams".to_string());
@@ -370,10 +371,24 @@ fn parse_race_spec(v: &Value) -> Result<RaceSpec, String> {
             if owned.contains(id.as_str()) {
                 return Err(format!("ghostSkills: skill {id} is already owned by the player"));
             }
-            if ghosts.iter().any(|(seen, _)| *seen == id) {
+            if ghosts.iter().any(|(seen, _, _)| *seen == id) {
                 return Err(format!("ghostSkills: duplicate skill {id}"));
             }
-            ghosts.push((id, level));
+            // Same-frame activation order can move a count-conditioned tick by
+            // one, so a ghost sits where its skill sits in the race that owns
+            // it. Omitted means append.
+            let order = match entry.as_object().and_then(|o| o.get("order")) {
+                None => horses[player_horse_index].skills.len(),
+                Some(order) => {
+                    let n = order.as_f64().filter(|n| n.is_finite() && n.fract() == 0.0 && *n >= 0.0)
+                        .ok_or("ghostSkills order must be a nonnegative integer")?;
+                    if n > horses[player_horse_index].skills.len() as f64 {
+                        return Err("ghostSkills order is past the player's skill list".to_string());
+                    }
+                    n as usize
+                }
+            };
+            ghosts.push((id, level, order));
         }
     }
     Ok(RaceSpec { trace_conserve_power, seed, player_horse_index, course_id, ground, weather, season, time, grade, is_dirt_grade, horses, wisdom_checks, experimental_grid, single_mode, experimental_later_stamina_mechanics, ghosts, tick_fields })
@@ -446,7 +461,7 @@ impl PreparedRoster {
         }
         // A ghost counts as owned for field-level facts, so a mob's
         // same_skill_horse_count reads the candidate race's value.
-        for (id, _) in &spec.ghosts { *skill_counts.entry(id.clone()).or_insert(0) += 1; }
+        for (id, _, _) in &spec.ghosts { *skill_counts.entry(id.clone()).or_insert(0) += 1; }
         for (i, horse) in spec.horses.iter().enumerate() {
             if horse.team_id != 0 { team_stats[i] = team_totals[&horse.team_id]; }
         }
@@ -648,7 +663,7 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
             builder.add_skill(skill_id, *level);
         }
         if i == spec.player_horse_index {
-            for (skill_id, level) in &spec.ghosts { builder.add_ghost(skill_id, *level); }
+            for (skill_id, level, order) in &spec.ghosts { builder.add_ghost(skill_id, *level, *order); }
         }
         // skillId (as sent on the wire, e.g. "100011") -> whether the input
         // spec flagged it isUnique. Consulted by the activate hook below;
@@ -1612,7 +1627,7 @@ fn legacy_reply(spec_json: Value, capture_frames: bool,
         let row=init.horses.get_mut(player).ok_or("player index outside the field")?;
         let base=race_solver_builder::ranked_base_stat(spec.horses[player].wisdom, spec.horses[player].mood, spec.horses[player].team_rank) as f32;
         let chance=(100.0_f32-9000.0/base).max(20.0);
-        for (sid,_) in &spec.ghosts {
+        for (sid,_,_) in &spec.ghosts {
             let facts=retail_initialization::extra_skill_facts(raw_skills,sid)?;
             retail_initialization::apply_extra_skill(row,seed,player,&facts,course,chance)?;
         }

@@ -151,7 +151,7 @@ impl PreparedRace {
         } else { None };
         let gate_roster_count = spec.horses.len();
         let ghosts = if spec.tick_fields {
-            spec.ghosts.iter().map(|(sid, _)| retail_initialization::extra_skill_facts(raw_skills, sid))
+            spec.ghosts.iter().map(|(sid, _, _)| retail_initialization::extra_skill_facts(raw_skills, sid))
                 .collect::<Result<Vec<_>, String>>()?
         } else { Vec::new() };
         let ghost_chance = {
