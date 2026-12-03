@@ -257,6 +257,10 @@ struct RaceSpec {
     wisdom_checks: bool,
     experimental_grid: bool,
     single_mode: bool,
+    /// Player-only extra skills evaluated for their first would-fire tick.
+    ghosts: Vec<(String, i32)>,
+    /// Whether the reply carries the ghost and first-fire tick fields.
+    tick_fields: bool,
 }
 
 fn experimental_grid_enabled(v: &Value, horse_count: usize) -> Result<bool, String> {
@@ -348,7 +352,31 @@ fn parse_race_spec(v: &Value) -> Result<RaceSpec, String> {
         None => false,
         Some(value) => value.as_bool().ok_or("traceConservePower must be a boolean")?,
     };
-    Ok(RaceSpec { trace_conserve_power, seed, player_horse_index, course_id, ground, weather, season, time, grade, is_dirt_grade, horses, wisdom_checks, experimental_grid, single_mode, experimental_later_stamina_mechanics })
+    let tick_fields = v.get("ghostSkills").is_some();
+    let mut ghosts: Vec<(String, i32)> = Vec::new();
+    if tick_fields {
+        if v.get("pairedRandomStreams").and_then(Value::as_bool) != Some(true) {
+            return Err("ghostSkills requires pairedRandomStreams".to_string());
+        }
+        if v.get("experimentalRetailRuntime").and_then(Value::as_bool) != Some(true) {
+            return Err("ghostSkills requires the experimental runtime".to_string());
+        }
+        let entries = v.get("ghostSkills").and_then(Value::as_array)
+            .ok_or("ghostSkills must be an array")?;
+        if entries.len() > 64 { return Err("ghostSkills holds more than 64 skills".to_string()); }
+        let owned: BTreeSet<&str> = horses[player_horse_index].skills.iter().map(|(id, _, _)| id.as_str()).collect();
+        for entry in entries {
+            let (id, level, _) = skill_id_and_level(entry)?;
+            if owned.contains(id.as_str()) {
+                return Err(format!("ghostSkills: skill {id} is already owned by the player"));
+            }
+            if ghosts.iter().any(|(seen, _)| *seen == id) {
+                return Err(format!("ghostSkills: duplicate skill {id}"));
+            }
+            ghosts.push((id, level));
+        }
+    }
+    Ok(RaceSpec { trace_conserve_power, seed, player_horse_index, course_id, ground, weather, season, time, grade, is_dirt_grade, horses, wisdom_checks, experimental_grid, single_mode, experimental_later_stamina_mechanics, ghosts, tick_fields })
 }
 
 /// `_STRATEGY_IDS.get(spec["horses"][i]["strategy"], 2)` in Python: an
@@ -416,6 +444,9 @@ impl PreparedRoster {
             }
             team_stats.push(own);
         }
+        // A ghost counts as owned for field-level facts, so a mob's
+        // same_skill_horse_count reads the candidate race's value.
+        for (id, _) in &spec.ghosts { *skill_counts.entry(id.clone()).or_insert(0) += 1; }
         for (i, horse) in spec.horses.iter().enumerate() {
             if horse.team_id != 0 { team_stats[i] = team_totals[&horse.team_id]; }
         }
@@ -576,8 +607,7 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
             retail_runtime:bool, paired_streams:bool, world_geometry:Option<Rc<retail_geometry::CourseGeometry>>,
             startup_pass:bool, retain_all_frames:bool, capture_frames:bool, reduced_reply:bool,
             replay_worker: Option<&mut replay_worker::ReplayWorker>,
-            prepared_roster: &mut Option<PreparedRoster>) -> Result<Value, String> {
-    let course = course_data::get_course(spec.course_id);
+            prepared_roster: &mut Option<PreparedRoster>) -> Result<Value, String> {    let course = course_data::get_course(spec.course_id);
     let dt=if retail_runtime {0.0666_f32 as f64} else {DT};
 
     let skill_events: Rc<RefCell<Vec<Value>>> = Rc::new(RefCell::new(Vec::new()));
@@ -616,6 +646,9 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
         if let Some(row)=&mut builder.retail_initialization {row.runtime_phase=retail_runtime;}
         for (skill_id, level, _is_unique) in &h.skills {
             builder.add_skill(skill_id, *level);
+        }
+        if i == spec.player_horse_index {
+            for (skill_id, level) in &spec.ghosts { builder.add_ghost(skill_id, *level); }
         }
         // skillId (as sent on the wire, e.g. "100011") -> whether the input
         // spec flagged it isUnique. Consulted by the activate hook below;
@@ -1120,6 +1153,25 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
         ("playerLastSpurtTime", json::num(player_last_spurt_t.unwrap_or(t))),
         ("playerHorseIndex", json::num(spec.player_horse_index as f64)),
     ]);
+    if spec.tick_fields {
+        let s = field.solvers[spec.player_horse_index].borrow();
+        let ghosts = json::arr(s.ghost_ticks.iter().map(|(id, tick)| json::arr(vec![
+            Value::String(id.clone()), json::num(*tick as f64)])).collect());
+        let mut owned: Vec<(i64, i64)> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for (id, _, _) in &spec.horses[spec.player_horse_index].skills {
+            let Ok(numeric) = id.parse::<i64>() else { continue };
+            if !seen.insert(numeric) { continue; }
+            owned.push((numeric, s.first_fire.get(&numeric).copied().unwrap_or(-1)));
+        }
+        owned.sort();
+        let fires = json::arr(owned.into_iter().map(|(id, tick)| json::arr(vec![
+            json::num(id as f64), json::num(tick as f64)])).collect());
+        drop(s);
+        reply_fields.push(("ghostTickVersion", json::num(1.0)));
+        reply_fields.push(("ghostTicks", ghosts));
+        reply_fields.push(("skillFirstFire", fires));
+    }
     let mut result = json::obj(reply_fields);
     if spec.trace_conserve_power {
         if let Value::Object(map) = &mut result {
@@ -1529,7 +1581,11 @@ fn legacy_reply(spec_json: Value, capture_frames: bool,
     } else {None};
     let retail_sections=spec_json.get("experimentalRetailSections").and_then(Value::as_bool)==Some(true);
     let paired_streams=spec_json.get("pairedRandomStreams").and_then(Value::as_bool)==Some(true);
-    let retail=if spec_json.get("experimentalRetailInitialization").and_then(Value::as_bool)==Some(true) || retail_sections || retail_runtime {
+    let raw_skills=match spec_json.get("skillData") {
+        Some(value) => value,
+        None => bundled_skills()?,
+    };
+    let mut retail=if spec_json.get("experimentalRetailInitialization").and_then(Value::as_bool)==Some(true) || retail_sections || retail_runtime {
         let input_horses:Vec<_>=spec.horses.iter().map(|horse| json::obj(vec![
             ("skills",Value::Array(horse.skills.iter().map(|(sid,level,_)|json::obj(vec![
                 ("skill_id",json::num(sid.parse::<f64>().unwrap_or(0.0))),
@@ -1542,16 +1598,25 @@ fn legacy_reply(spec_json: Value, capture_frames: bool,
             ("running_style",json::num(Strategy::parse_str(&horse.strategy_str).unwrap().base_running_style() as f64))
         ])).collect();
         let raw_courses=bundled_courses()?;
-        let raw_skills=match spec_json.get("skillData") {
-            Some(value) => value,
-            None => bundled_skills()?,
-        };
         let parameters=bundled_parameters()?;
         let seed=i32::try_from(spec.seed).map_err(|_|"Retail seed must be a signed 32-bit integer")?;
         Some(retail_initialization::initialize_cached(seed,&input_horses,
             raw_courses.get(&spec.course_id.to_string()).ok_or("Missing retail course")?,raw_skills,
             parameters.get("parameters").ok_or("Missing retail parameters")?,skill_facts,paired_streams)?)
     } else {None};
+    if let (Some(init), false) = (retail.as_mut(), spec.ghosts.is_empty()) {
+        // Keyed substreams only, so the incumbent's initialization is unchanged.
+        let seed=i32::try_from(spec.seed).map_err(|_|"Retail seed must be a signed 32-bit integer")?;
+        let course=bundled_courses()?.get(&spec.course_id.to_string()).ok_or("Missing retail course")?;
+        let player=spec.player_horse_index;
+        let row=init.horses.get_mut(player).ok_or("player index outside the field")?;
+        let base=race_solver_builder::ranked_base_stat(spec.horses[player].wisdom, spec.horses[player].mood, spec.horses[player].team_rank) as f32;
+        let chance=(100.0_f32-9000.0/base).max(20.0);
+        for (sid,_) in &spec.ghosts {
+            let facts=retail_initialization::extra_skill_facts(raw_skills,sid)?;
+            retail_initialization::apply_extra_skill(row,seed,player,&facts,course,chance)?;
+        }
+    }
     let retain_all_frames = spec_json.get("retainAllFrames").and_then(Value::as_bool)==Some(true);
     let encoder = if retain_all_frames && capture_frames && gate_perm.is_none() { replay_worker } else { None };
     let mut result=run_race(&spec, conditions,retail.as_ref(),retail_sections,retail_runtime,paired_streams,world_geometry,startup_pass,retain_all_frames,capture_frames,false,encoder,&mut None)?;

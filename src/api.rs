@@ -29,6 +29,10 @@ pub struct PreparedRace {
     gate_perm: Option<Vec<usize>>,
     signature: Option<Value>,
     roster: Option<PreparedRoster>,
+    /// Seed-independent initialization facts of the player's ghost skills.
+    ghosts: Vec<retail_initialization::ExtraSkillFacts>,
+    /// The player's wisdom lottery chance, as `initialize` reads it.
+    ghost_chance: f32,
     /// One roster cache per gate for the gated run path. The field order, and
     /// so the per-runner roster rows, differ per gate.
     gate_rosters: Vec<Option<PreparedRoster>>,
@@ -146,9 +150,18 @@ impl PreparedRace {
                 bundled_parameters()?.get("parameters").ok_or("Missing retail parameters")?, paired_streams)?)
         } else { None };
         let gate_roster_count = spec.horses.len();
+        let ghosts = if spec.tick_fields {
+            spec.ghosts.iter().map(|(sid, _)| retail_initialization::extra_skill_facts(raw_skills, sid))
+                .collect::<Result<Vec<_>, String>>()?
+        } else { Vec::new() };
+        let ghost_chance = {
+            let player = &spec.horses[spec.player_horse_index];
+            let base = race_solver_builder::ranked_base_stat(player.wisdom, player.mood, player.team_rank) as f32;
+            (100.0 - 9000.0 / base).max(20.0)
+        };
         Ok(Self { spec, skills, initialization, retail_sections, retail_runtime, paired_streams,
             world_geometry, startup_pass, retain_all_frames: input.get("retainAllFrames").and_then(Value::as_bool) == Some(true),
-            gate_perm, signature: input.get("dataSignature").cloned(), roster: None,
+            gate_perm, signature: input.get("dataSignature").cloned(), roster: None, ghosts, ghost_chance,
             gate_rosters: (0..gate_roster_count).map(|_| None).collect() })
     }
 
@@ -227,13 +240,25 @@ impl PreparedRace {
     fn run_core(&mut self, seed: i64, order: Option<&[usize]>, capture_frames: bool, reduced_reply: bool,
                 roster: &mut Option<PreparedRoster>) -> Result<Value, String> {
         self.spec.seed = seed;
-        let initialization = self.initialization.as_ref().map(|plan| {
+        let mut initialization = self.initialization.as_ref().map(|plan| {
             let seed = i32::try_from(seed).map_err(|_| "Retail seed must be a signed 32-bit integer".to_string())?;
             match order {
                 Some(order) => plan.initialize_permuted(seed, order),
                 None => plan.initialize(seed),
             }
         }).transpose()?;
+        if let (Some(init), false) = (initialization.as_mut(), self.ghosts.is_empty()) {
+            // Only keyed substreams are read here, so the incumbent's shared
+            // initialization stream and every owned skill stay untouched.
+            let seed = i32::try_from(seed).map_err(|_| "Retail seed must be a signed 32-bit integer".to_string())?;
+            let course = bundled_courses()?.get(&self.spec.course_id.to_string())
+                .ok_or("Missing retail course")?;
+            let player = self.spec.player_horse_index;
+            let row = init.horses.get_mut(player).ok_or("player index outside the field")?;
+            for facts in &self.ghosts {
+                retail_initialization::apply_extra_skill(row, seed, player, facts, course, self.ghost_chance)?;
+            }
+        }
         let mut value = race_solver_builder::with_skills(self.skills.clone(), || run_race(
             &self.spec, conditions(), initialization.as_ref(), self.retail_sections, self.retail_runtime,
             self.paired_streams, self.world_geometry.clone(), self.startup_pass, self.retain_all_frames, capture_frames,
@@ -269,6 +294,91 @@ impl Simulation {
     /// replay packet and JSON metadata. Existing capacity can be reused.
     pub fn into_binary(mut self, metadata: &mut String, packet: &mut Vec<u8>) {
         binary_replay::encode(&mut self.value, metadata, packet);
+    }
+}
+
+#[cfg(test)]
+mod ghost_tick_tests {
+    use super::*;
+
+    /// The example race with the retail runtime and the player's own skill list.
+    fn request(skills: &[i64], ghosts: Option<&[i64]>, paired: bool) -> Value {
+        let line = include_str!("../examples/race.jsonl").trim();
+        let mut base = json::parse(line).expect("example request parses");
+        if let Value::Object(map) = &mut base {
+            map.insert("experimentalRetailRuntime".into(), Value::Bool(true));
+            map.insert("experimentalRetailInitialization".into(), Value::Bool(true));
+            map.insert("experimentalRetailSections".into(), Value::Bool(true));
+            map.insert("pairedRandomStreams".into(), Value::Bool(paired));
+            let pi = map.get("playerHorseIndex").and_then(Value::as_f64).unwrap_or(0.) as usize;
+            if let Some(Value::Array(horses)) = map.get_mut("horses") {
+                if let Some(Value::Object(horse)) = horses.get_mut(pi) {
+                    horse.insert("skills".into(), json::arr(skills.iter().map(|&id| json::obj(vec![
+                        ("skillId", json::num(id as f64)), ("level", json::num(1.))])).collect()));
+                }
+            }
+            if let Some(ghosts) = ghosts {
+                map.insert("ghostSkills".into(), json::arr(ghosts.iter().map(|&id| json::obj(vec![
+                    ("skillId", json::num(id as f64)), ("level", json::num(1.))])).collect()));
+            }
+        }
+        base
+    }
+
+    fn run(race: &mut PreparedRace, seed: i64) -> Value {
+        let mut out = String::new();
+        race.run(seed).expect("run").write_json(&mut out);
+        json::parse(&out).expect("reply parses")
+    }
+
+    fn tick_of(reply: &Value, key: &str, id: i64) -> i64 {
+        let rows = reply.get(key).and_then(Value::as_array).unwrap_or_else(|| panic!("{key} array"));
+        for row in rows {
+            let cells = row.as_array().expect("tick pair");
+            let matches = cells[0].as_str() == Some(id.to_string().as_str())
+                || cells[0].as_f64() == Some(id as f64);
+            if matches { return cells[1].as_f64().unwrap() as i64; }
+        }
+        panic!("{key} has no row for {id}");
+    }
+
+    #[test]
+    fn ghost_tick_matches_the_owned_first_fire_and_changes_nothing() {
+        let seed = 20261115i64;
+        let owned = [100011i64, 200011];
+        let added = [203281i64, 200331];
+        let mut incumbent = PreparedRace::new(&json::to_string(&request(&owned, None, true))).expect("incumbent");
+        let added_owned: Vec<i64> = owned.iter().chain(added.iter()).copied().collect();
+        let mut candidate = PreparedRace::new(&json::to_string(&request(&added_owned, Some(&[]), true))).expect("candidate");
+        let mut ghost = PreparedRace::new(&json::to_string(&request(&owned, Some(&added), true))).expect("ghost");
+        let inc = run(&mut incumbent, seed);
+        let cand = run(&mut candidate, seed);
+        let mut g = run(&mut ghost, seed);
+        // 203281's condition is always==1, so it fires at the constructor pass.
+        assert_eq!(tick_of(&g, "ghostTicks", 203281), 0, "a static ghost fires at tick 0");
+        assert_eq!(tick_of(&cand, "skillFirstFire", 203281), 0, "ownership fires it at tick 0");
+        assert_eq!(tick_of(&g, "ghostTicks", 200331), tick_of(&cand, "skillFirstFire", 200331),
+            "a random-region gold's would-fire tick equals its owned first fire");
+        for id in &owned {
+            assert_eq!(tick_of(&g, "skillFirstFire", *id), tick_of(&cand, "skillFirstFire", *id));
+        }
+        // The ghost changes nothing a normal request produces.
+        if let Value::Object(map) = &mut g {
+            for key in ["ghostTickVersion", "ghostTicks", "skillFirstFire"] { map.remove(key); }
+        }
+        assert_eq!(json::to_string(&g), json::to_string(&inc), "a ghost must change no reply field");
+        assert!(inc.get("ghostTicks").is_none(), "no ghost key, no tick fields");
+        assert!(inc.get("skillFirstFire").is_none(), "no ghost key, no tick fields");
+    }
+
+    #[test]
+    fn ghost_request_needs_paired_streams_and_owned_are_refused() {
+        let unpaired = json::to_string(&request(&[100011], Some(&[200331]), false));
+        let error = PreparedRace::new(&unpaired).err().expect("unpaired ghosts refuse");
+        assert!(error.contains("ghostSkills requires pairedRandomStreams"), "{error}");
+        let dup = json::to_string(&request(&[100011], Some(&[100011]), true));
+        let error = PreparedRace::new(&dup).err().expect("owned ghosts refuse");
+        assert!(error.contains("already owned"), "{error}");
     }
 }
 

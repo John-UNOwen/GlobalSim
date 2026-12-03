@@ -160,6 +160,8 @@ mod tests {
                         target: x.get_i64("target").unwrap_or(1) as i32,
                         target_value: x.get_i64("target_value").unwrap_or(0) as i32,
                     }],
+                    ghost: false,
+                    ghost_fired: false,
                 }
             })
             .collect();
@@ -174,6 +176,7 @@ mod tests {
             None,
             0,
             false,
+            Vec::new(),
         );
         solver.lane = trace.get_f64("lane").unwrap_or(0.3_f32 as f64);
         solver.lane_target = solver.lane;
@@ -813,6 +816,7 @@ impl RaceSolver {
         // v14: retail is_activate_any_skill tests the previous tick's own
         // activations (official casts are exactly one tick after another
         // own activation in 37/37 corpus casts of skill 120011).
+        self.tick_index += 1;
         let total: i32 = self.activate_count.iter().sum();
         self.activate_count_previous_tick = total - self.activate_total_at_tick_start;
         self.activate_total_at_tick_start = total;

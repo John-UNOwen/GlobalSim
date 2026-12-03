@@ -339,6 +339,11 @@ pub struct PendingSkill {
     /// Cooldown-map lookup for `cooldown_key`, valid while the solver's
     /// cooldown generation is unchanged. Timer values are still read live.
     pub(crate) cooldown_cache: CooldownCache,
+    /// A ghost is built like an owned skill and evaluated on the real
+    /// trajectory, but it never applies an effect or changes a count.
+    pub ghost: bool,
+    /// A ghost records one tick, so later visits must not record again.
+    pub ghost_fired: bool,
 }
 
 pub(crate) struct CooldownCache {
@@ -520,6 +525,13 @@ pub struct RaceSolver {
 
     pub timers: Vec<Timer>,
     pub accumulatetime: Timer,
+    /// Number of `step_all` calls made. 0 is the constructor's gate pass.
+    pub tick_index: i64,
+    /// (skill id, first would-fire tick or -1), in request order. Only the
+    /// player's solver carries ghosts.
+    pub ghost_ticks: Vec<(String, i64)>,
+    /// First activation tick per numeric self skill id.
+    pub first_fire: BTreeMap<i64, i64>,
 
     pub gate_roll: i64,
     pub random_lot: i64,
@@ -760,8 +772,10 @@ impl RaceSolver {
         on_skill_deactivate: Option<SkillHook>,
         gate_index: i32,
         retail_initializing: bool,
+        ghost_ids: Vec<String>,
     ) -> RaceSolver {
-        let armed_scan = !skills.iter().any(|sk| sk.effects.iter().any(|ef| matches!(ef.effect_type, SkillType::ActivateRandomGold | SkillType::ActivateRandomSkill)));
+        let armed_scan = !skills.iter().filter(|sk| !sk.ghost)
+        .any(|sk| sk.effects.iter().any(|ef| matches!(ef.effect_type, SkillType::ActivateRandomGold | SkillType::ActivateRandomSkill)));
         let pending_seq: Vec<usize> = (0..skills.len()).collect();
         let mut pending_queue: Vec<(f64, usize)> = skills.iter().enumerate().map(|(seq, sk)| (sk.trigger.start, seq)).collect();
         // descending: pop() yields the nearest
@@ -820,6 +834,9 @@ impl RaceSolver {
 
             timers: Vec::new(),
             accumulatetime: new_timer_value(0.0), // placeholder, replaced below
+            tick_index: 0,
+            ghost_ticks: ghost_ids.into_iter().map(|id| (id, -1)).collect(),
+            first_fire: BTreeMap::new(),
 
             gate_roll: 0,
             random_lot: 0,
@@ -2153,10 +2170,15 @@ impl RaceSolver {
             }
             let sk = &self.pending_skills[j];
             let fires = (sk.prerequisite.is_none() || sk.prerequisite_satisfied)
+                && !sk.ghost_fired
                 && (field.is_some() || sk.effects.iter().all(|ef| ef.target == 1))
                 && self.pending_cooldown_ready(sk)
                 && sk.windows.iter().any(|r| r.start <= pos && pos < r.end)
                 && (sk.extra_condition)(self, field);
+            if fires && self.pending_skills[j].ghost {
+                self.record_ghost_tick(j);
+                continue;
+            }
             if fires {
                 let sk = &self.pending_skills[j];
                 let (sid, perspective, rarity, effects, green, cooldown, cooldown_key) =
@@ -2249,7 +2271,8 @@ impl RaceSolver {
                 let skill_id_matches_removal = !self.pending_removal.is_empty()
                     && self.pending_removal.contains(&self.pending_skills[i].cooldown_key);
                 let reserved = w.primary && !self.random_gold_reservations.is_empty()
-                    && self.random_gold_reservations.contains(&self.pending_skills[i].skill_id);
+                    && self.random_gold_reservations.contains(&self.pending_skills[i].skill_id)
+                    && !self.pending_skills[i].ghost;
                 if (pos >= w.end && !reserved && !w.retained) || skill_id_matches_removal {
                     let removed = self.pending_skills.remove(i);
                     self.pending_removal.remove(&removed.cooldown_key);
@@ -2263,7 +2286,7 @@ impl RaceSolver {
                 let field_ok = || field.is_some() || sk.effects.iter().all(|ef| ef.target == 1);
                 let fires = if reserved {
                     field_ok() && self.pending_cooldown_ready(sk)
-                } else if pos >= w.start && pos < w.end
+                } else if !sk.ghost_fired && pos >= w.start && pos < w.end
                     && (sk.prerequisite.is_none() || sk.prerequisite_satisfied)
                     && (w.single || sk.windows.iter().any(|r| r.start <= pos && pos < r.end)) {
                     if sk.stateful_check {
@@ -2274,6 +2297,10 @@ impl RaceSolver {
                         self.pending_cooldown_ready(sk) && (sk.extra_condition)(self, field) && field_ok()
                     }
                 } else { false };
+                if fires && self.pending_skills[i].ghost {
+                    self.record_ghost_tick(i);
+                    continue;
+                }
                 if fires && self.fire_pending_skill(i, field) {
                     activate_count_this_frame += 1;
                 }
@@ -2291,7 +2318,8 @@ impl RaceSolver {
             let skill_id_matches_removal = !self.pending_removal.is_empty()
                 && self.pending_removal.contains(&self.pending_skills[i].cooldown_key);
             let reserved = self.pending_skills[i].detail_index == 0 && !self.random_gold_reservations.is_empty()
-                && self.random_gold_reservations.contains(&self.pending_skills[i].skill_id);
+                && self.random_gold_reservations.contains(&self.pending_skills[i].skill_id)
+                && !self.pending_skills[i].ghost;
             let retain_for_random = self.retail.is_some() && self.pending_skills[i].detail_index == 0
                 && matches!(self.pending_skills[i].rarity, SkillRarity::White | SkillRarity::Gold | SkillRarity::Evolution);
             if (pos >= self.pending_skills[i].trigger.end && !reserved && !retain_for_random) || skill_id_matches_removal {
@@ -2305,12 +2333,16 @@ impl RaceSolver {
                 assert!(sk.windows.len() == 1 && sk.windows[0].start.to_bits() == sk.trigger.start.to_bits()
                     && sk.windows[0].end.to_bits() == sk.trigger.end.to_bits());
             }
-            let fires = (reserved || (pos >= sk.trigger.start && pos < sk.trigger.end
+            let fires = (reserved || (!sk.ghost_fired && pos >= sk.trigger.start && pos < sk.trigger.end
                 && (sk.prerequisite.is_none() || sk.prerequisite_satisfied)
                 && (single || sk.windows.iter().any(|r| r.start <= pos && pos < r.end))
                 && (sk.extra_condition)(self, field)))
                 && (field.is_some() || sk.effects.iter().all(|ef| ef.target == 1))
                 && self.pending_cooldown_ready(sk);
+            if fires && self.pending_skills[i].ghost {
+                self.record_ghost_tick(i);
+                continue;
+            }
             if fires && self.fire_pending_skill(i, field) {
                 activate_count_this_frame += 1;
             }
@@ -2319,6 +2351,16 @@ impl RaceSolver {
             self.apply_unapplied_additional(i64::MAX, field);
         }
         self.activate_count_last_frame += activate_count_this_frame;
+    }
+
+    /// Records a ghost's first would-fire tick. The ghost applies nothing, so
+    /// the race state stays the incumbent's.
+    fn record_ghost_tick(&mut self, i: usize) {
+        self.pending_skills[i].ghost_fired = true;
+        let id = self.pending_skills[i].skill_id.clone();
+        if let Some(slot) = self.ghost_ticks.iter_mut().find(|(gid, _)| *gid == id) {
+            if slot.1 < 0 { slot.1 = self.tick_index; }
+        }
     }
 
     /// Activates pending record `i` and starts its cooldown. Kept out of the
@@ -2456,6 +2498,13 @@ impl RaceSolver {
     }
 
     fn apply_activation(&mut self, skill_id: &str, perspective: Perspective, rarity: SkillRarity, effects: &[SkillEffect], has_green_tag: bool, field: Option<&RaceField>, follow_up: bool, duration_override: Option<f64>, reselect_targets: bool, detail_index: usize) -> Vec<Option<Vec<usize>>> {
+        if perspective == Perspective::Self_ {
+            // Forking needs the first tick a skill applied anything, follow-up
+            // detail activations included.
+            if let Ok(id) = skill_id.parse::<i64>() {
+                self.first_fire.entry(id).or_insert(self.tick_index);
+            }
+        }
         // ExtendEvolvedDuration must apply after other effects on the same
         // skill, so it doesn't extend its own siblings' durations.
         let mut effect_order: Vec<usize> = (0..effects.len()).collect();
@@ -2700,6 +2749,7 @@ impl RaceSolver {
             .iter()
             .enumerate()
             .filter(|(_, sk)| sk.detail_index == 0 && sk.skill_id.parse::<u64>().is_ok()
+                && !sk.ghost
                 && crate::race_solver_builder::random_activation_is_general(&sk.skill_id)
                 && !excluded.contains(&sk.skill_id)
                 && (matches!(sk.rarity, SkillRarity::Gold | SkillRarity::Evolution) || (include_white && sk.rarity == SkillRarity::White)) && !self.pending_removal.contains(&sk.cooldown_key)
@@ -3273,7 +3323,7 @@ mod movement_tests {
             surface_aptitude: Aptitude::A, strategy_aptitude: Aptitude::A, raw_stamina: 1000.0, raw_power: 1000.0,
         };
         let hp = HpPolicy::Game(GameHpState::new(course, 1, Rule30CARng::new(2, 0)));
-        let mut s = RaceSolver::new(horse, course, Rule30CARng::new(1, 0), vec![], hp, None, None, None, 0, false);
+        let mut s = RaceSolver::new(horse, course, Rule30CARng::new(1, 0), vec![], hp, None, None, None, 0, false, Vec::new());
         s.pos = pos;
         s.lane = lane;
         s.lane_target = lane;
@@ -3344,6 +3394,7 @@ mod movement_tests {
             cooldown: 1.0, cooldown_key: "999903".into(),
             windows: vec![Region::new(0.0, 2400.0)], effects: vec![], anyskill_nodes: nodes,
             stateful_check: true, cooldown_cache: Default::default(),
+            ghost: false, ghost_fired: false,
         });
         s.skill_cooldowns.insert("999903".into(), f64::INFINITY);
         s.cooldown_generation += 1;
@@ -3398,6 +3449,7 @@ mod movement_tests {
                     prerequisite_satisfied: false, cooldown: 0.0, cooldown_key: id,
                     windows: vec![Region::new(0.0, 2400.0)], effects: vec![], anyskill_nodes: vec![100 + i],
                     stateful_check: true, cooldown_cache: Default::default(),
+                    ghost: false, ghost_fired: false,
                 });
             }
             s.activate_count[0] = 1;
@@ -3472,6 +3524,7 @@ mod movement_tests {
                     cooldown: 0., cooldown_key: id, effects: vec![],
                     anyskill_nodes: if matches!(i, 1 | 3) { vec![i] } else { vec![] },
                     stateful_check: true, cooldown_cache: Default::default(),
+                    ghost: false, ghost_fired: false,
                 });
             }
             s.activate_count[0] = 2;

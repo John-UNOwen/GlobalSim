@@ -213,6 +213,51 @@ fn wisdom_roll(paired: bool, seed: i32, runner: usize, sid: &str, rng: &mut Reta
     if paired { substream(seed, runner, &format!("W{sid}")).real(0., 100.) } else { rng.real(0., 100.) }
 }
 
+/// Seed-independent facts of one skill that the initialization would decode if
+/// the skill were owned. Ghost skills use this to reach the same keyed draws.
+pub(crate) struct ExtraSkillFacts {
+    pub skill_id: String,
+    pub random_terms: Vec<(usize, &'static str, String, i32)>,
+    pub wisdom_checked: bool,
+}
+
+pub(crate) fn extra_skill_facts(skills: &Value, sid: &str) -> Result<ExtraSkillFacts, String> {
+    let skill = field(skills, sid)?;
+    let alternatives = skill.get_array("alternatives")?;
+    let mut random_terms = Vec::new();
+    for (alternative, alt) in alternatives.iter().enumerate() {
+        for column in ["precondition", "condition"] {
+            for (name, operator, argument) in terms(alt.get(column).and_then(Value::as_str).unwrap_or("")) {
+                if !name.contains("random") { continue; }
+                if operator != "==" { return Err(format!("Untraced retail random operator: {name}{operator}")); }
+                random_terms.push((alternative, column, name, argument));
+            }
+        }
+    }
+    Ok(ExtraSkillFacts { skill_id: sid.to_string(), random_terms,
+        wisdom_checked: skill.get_i64("wisdomCheck")? == 1 })
+}
+
+/// Append one extra player skill's keyed trigger windows and wisdom lottery to
+/// the player's row. Only keyed substreams are read, so the shared initialization
+/// stream and every owned skill's state stay exactly as the incumbent's.
+pub(crate) fn apply_extra_skill(row: &mut HorseInitialization, seed: i32, runner: usize,
+    facts: &ExtraSkillFacts, course: &Value, wisdom_chance: f32) -> Result<(), String> {
+    for (alternative, column, name, argument) in &facts.random_terms {
+        let mut unused = RetailRandom::new(0);
+        let windows = trigger_windows(true, seed, runner,
+            &format!("T{}:{}:{}:{}", facts.skill_id, alternative, column, name),
+            name, *argument, &mut unused, course)?;
+        row.triggers.push(Trigger { skill_id: facts.skill_id.clone(), alternative: *alternative,
+            field: (*column).into(), name: name.clone(), argument: *argument, windows,
+            draw_start: 0, draw_end: 0 });
+    }
+    let mut unused = RetailRandom::new(0);
+    let enabled = !facts.wisdom_checked || wisdom_chance > wisdom_roll(true, seed, runner, &facts.skill_id, &mut unused);
+    row.skill_enabled.insert(facts.skill_id.clone(), enabled);
+    Ok(())
+}
+
 pub fn initialize(seed:i32,horses:&[Value],course:&Value,skills:&Value,parameters:&Value,paired:bool)->Result<Initialization,String> {
     let mut rng=RetailRandom::new(seed);
     let mut rows:Vec<HorseInitialization>=(0..horses.len()).map(|_|HorseInitialization::default()).collect();
@@ -274,8 +319,7 @@ pub fn initialize(seed:i32,horses:&[Value],course:&Value,skills:&Value,parameter
 }
 
 /// One skill definition's seed-independent facts, read as `initialize` reads them.
-struct SkillFacts {
-    /// Random condition terms in visit order: alternative, column, name, argument.
+struct SkillFacts {    /// Random condition terms in visit order: alternative, column, name, argument.
     random_terms: Vec<(usize, &'static str, String, i32)>,
     wisdom_checked: bool,
     /// Start-delay factors, `1 - removal`, of always-active alternatives.

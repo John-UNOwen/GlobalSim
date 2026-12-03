@@ -451,6 +451,8 @@ pub struct SkillData {
     pub cooldown: f64,
     pub cooldown_key: String,
     pub effects: Vec<SkillEffect>,
+    /// Built for tick reporting only, never applied.
+    pub ghost: bool,
 }
 
 /// Skill data built for one runner, reused by later seeds of a prepared race.
@@ -588,6 +590,7 @@ fn build_skill_data(
                 cooldown: alt.cooldown / 10000.0,
                 cooldown_key: format!("{}{}", skill_id, if alt.condition.contains("is_activate_other_skill_detail") { "#followup" } else { "" }),
                 effects,
+                ghost: false,
             });
         }
     }
@@ -620,6 +623,7 @@ fn build_skill_data(
         prerequisite: None,
         cooldown: 0.0, cooldown_key: skill_id.to_string(),
         effects,
+        ghost: false,
     });
     triggers.reverse();
     Ok(triggers)
@@ -657,6 +661,8 @@ pub struct RaceSolverBuilder {
     wisdom_checks: bool,
     conditions: &'static BTreeMap<String, Condition>,
     skills: Vec<(String, Perspective, i32)>,
+    /// Player skills evaluated for their first would-fire tick only.
+    ghosts: Vec<(String, i32)>,
     extra_skill_hooks: Vec<ExtraSkillHook>,
     pub race_context: crate::race_solver::RaceContext,
     pub retail_initialization: Option<crate::retail_initialization::HorseInitialization>,
@@ -680,6 +686,7 @@ impl RaceSolverBuilder {
             wisdom_checks: false,
             conditions,
             skills: Vec::new(),
+            ghosts: Vec::new(),
             extra_skill_hooks: Vec::new(),
             race_context: Default::default(),
             retail_initialization: None,
@@ -782,6 +789,13 @@ impl RaceSolverBuilder {
         self
     }
 
+    /// A ghost is built exactly like an owned skill so its windows, wisdom
+    /// lottery and conditions are the candidate's, but it never applies.
+    pub fn add_ghost(&mut self, skill_id: &str, level: i32) -> &mut Self {
+        self.ghosts.push((skill_id.to_string(), level));
+        self
+    }
+
     /// Must be called after `.horse()` and `.mood()`.
     pub fn with_asiwotameru(&mut self) -> &mut Self {
         let hook: ExtraSkillHook = Box::new(move |skilldata, _horse, course| {
@@ -808,6 +822,7 @@ impl RaceSolverBuilder {
                         duration_usage: 1,
                         additional_activate: 0, target: 1, target_value: 0, target_is_debuff: false,
                     }],
+                    ghost: false,
                 });
         });
         self.extra_skill_hooks.push(hook);
@@ -840,6 +855,7 @@ impl RaceSolverBuilder {
                         duration_usage: 1,
                         additional_activate: 0, target: 1, target_value: 0, target_is_debuff: false,
                     }],
+                    ghost: false,
                 });
             }
         });
@@ -904,6 +920,14 @@ impl RaceSolverBuilder {
                 }
             }
             skilldata.extend(built);
+        }
+        for (skill_id, level) in &self.ghosts {
+            // Same builder path and same sampled row as an owned skill, so the
+            // ghost's windows and wisdom roll are the candidate's own.
+            let built = build_skill_data(&trigger_horse, &self.race_params, course, &whole_course,
+                self.conditions, skill_id, Perspective::Self_, *level, false, retail, sampled.as_ref(),
+                &std::cell::Cell::new(true))?;
+            skilldata.extend(built.into_iter().map(|mut sd| { sd.ghost = true; sd }));
         }
         // Usage 13 uses displayed raw stats, not adjusted stats or green buffs.
         let raw_max = [horse_desc.speed, horse_desc.stamina, horse_desc.power, horse_desc.guts, horse_desc.wisdom]
@@ -1037,6 +1061,8 @@ impl RaceSolverBuilder {
                 prerequisite: sd.prerequisite,
                 prerequisite_satisfied: false,
                 cooldown_cache: Default::default(),
+                ghost: sd.ghost,
+                ghost_fired: false,
             });
         }
 
@@ -1056,7 +1082,8 @@ impl RaceSolverBuilder {
         let hp = HpPolicy::Game(GameHpState::new(course, ground as i32, Rule30CARng::new(solver_rng.int32(), 0)));
         let mut solver = RaceSolver::new(horse, course, solver_rng, skills, hp, None,
             self.on_skill_activate.take(), self.on_skill_deactivate.take(), self.gate_index,
-            self.retail_initialization.as_ref().is_some_and(|row| row.runtime_phase));
+            self.retail_initialization.as_ref().is_some_and(|row| row.runtime_phase),
+            self.ghosts.iter().map(|(id, _)| id.clone()).collect());
         solver.race_context = self.race_context.clone();
         Ok(vec![solver])
     }
