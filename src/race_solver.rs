@@ -33,6 +33,8 @@ pub(crate) use retail_impl::{RetailRuntimeConfig, RetailRuntimeState};
 // course-width units, not metres. CompeteTop has separate entry/active caps.
 const SPOT_STRUGGLE_LANE_GAP: f64 = 0.165;
 const DUEL_LANE_GAP: f64 = 0.25;
+/// No cached duel proximity for that runner. Stored times are always >= 0.
+const DUEL_ABSENT: f64 = -1.0;
 const SPOT_STRUGGLE_CHECK_END_SECTION: f64 = 6.0;
 const SPOT_STRUGGLE_END_SECTION: f64 = 8.0;
 
@@ -329,6 +331,9 @@ pub struct PendingSkill {
     pub prerequisite_satisfied: bool,
     pub cooldown: f64,
     pub cooldown_key: String,
+    /// Interned `cooldown_key`, assigned in key order so id-keyed cooldown
+    /// maps iterate exactly as the string-keyed maps did.
+    pub cooldown_id: u32,
     pub windows: Vec<Region>,
     pub effects: Vec<SkillEffect>,
     /// v75: is_activate_any_skill trigger nodes of this detail's main condition.
@@ -371,6 +376,7 @@ pub(crate) enum CooldownState {
 struct RandomSkillReservation {
     skill_id: String,
     cooldown_key: String,
+    cooldown_id: u32,
     perspective: Perspective,
     rarity: SkillRarity,
     effects: Vec<SkillEffect>,
@@ -482,7 +488,7 @@ pub struct RaceSolver {
     retail_stat_values: [Option<f32>; 5],
     pub(crate) random_gold_reservations: BTreeSet<String>,
     random_active_details: BTreeMap<(String, usize), Timer>,
-    waiting_skill_cooldowns: BTreeMap<String, (String, usize, f64)>,
+    waiting_skill_cooldowns: BTreeMap<u32, (String, usize, f64)>,
     /// Advanced on every change to a cooldown map; see `CooldownCache`.
     cooldown_generation: u64,
     /// Skills sorted by trigger position, so the per-tick scan only looks at
@@ -508,8 +514,14 @@ pub struct RaceSolver {
     // This is selector evidence, not confirmation that every modifier applied.
     pub additional_target_events: Vec<(String, usize, f64, Vec<Option<Vec<usize>>>)>,
     pub skill_target_events: Vec<(String, usize, f64, Vec<Option<Vec<usize>>>)>,
+    /// Reduced replies drop the detail arrays, so the run can skip recording
+    /// them (and their per-activation strings) entirely.
+    pub record_detail_events: bool,
     pub used_skills: BTreeSet<String>,
-    skill_cooldowns: BTreeMap<String, f64>,
+    skill_cooldowns: BTreeMap<u32, f64>,
+    /// Key of each interned cooldown id, in id order. The snapshot path
+    /// drops a variant's cooldowns by id, which needs the key back.
+    cooldown_keys: Vec<String>,
     running_skills: Vec<RunningSkill>,
     pending_overtakes: usize,
     pub late_corner_overtakes: usize,
@@ -645,7 +657,9 @@ pub struct RaceSolver {
     secure_lead_modifier: f64,
     stamina_keep_active: bool,
     duel_continuous_timer: f64,
-    duel_proximity: BTreeMap<usize, f64>,
+    /// Proximity timers indexed by runner. `DUEL_ABSENT` marks a pair outside
+    /// the cache. Ascending index order matches the previous map iteration.
+    duel_proximity: Vec<f64>,
     duel_target_index: Option<usize>,
     duel_active: bool,
     // Experimental first-assignment duel groups; not recovered server semantics.
@@ -821,8 +835,10 @@ impl RaceSolver {
             skill_detail_events: Vec::new(),
             skill_target_events: Vec::new(),
             additional_target_events: Vec::new(),
+            record_detail_events: true,
             used_skills: BTreeSet::new(),
-            skill_cooldowns: BTreeMap::new(), running_skills: Vec::new(),
+            skill_cooldowns: BTreeMap::new(), cooldown_keys: Vec::new(),
+            running_skills: Vec::new(),
             pending_overtakes: 0, late_corner_overtakes: 0,
             phase_overtakes: [0; 3], final_corner_overtakes: 0,
             overtake_target_time: 0.0, overtake_target_no_order_up_time: 0.0,
@@ -935,7 +951,7 @@ impl RaceSolver {
             secure_lead_modifier: 0.0,
             stamina_keep_active: false,
             duel_continuous_timer: 0.0,
-            duel_proximity: BTreeMap::new(),
+            duel_proximity: Vec::new(),
             duel_target_index: None,
             duel_active: false,
             duel_group: None,
@@ -984,6 +1000,7 @@ impl RaceSolver {
         };
 
         solver.accumulatetime = solver.new_timer(0.0);
+        solver.intern_cooldown_ids();
 
         // Competition-mechanics timers (see each `update_*` method below):
         // must be registered via `new_timer()` -- not left as the bare
@@ -1886,7 +1903,7 @@ impl RaceSolver {
         }
         for (id, perspective, rarity, effect, duration, detail) in applications {
             let targets = self.apply_activation(&id, perspective, rarity, &[effect], false, field, true, Some(duration), true, detail);
-            if perspective == Perspective::Self_ && id.parse::<u32>().is_ok() {
+            if self.record_detail_events && perspective == Perspective::Self_ && id.parse::<u32>().is_ok() {
                 self.additional_target_events.push((id, detail, self.accumulatetime.get(), targets));
             }
         }
@@ -1948,7 +1965,7 @@ impl RaceSolver {
         }
         for (id, perspective, rarity, effect, duration, detail) in applications {
             let targets = self.apply_activation(&id, perspective, rarity, &[effect], false, field, true, Some(duration), true, detail);
-            if perspective == Perspective::Self_ && id.parse::<u32>().is_ok() {
+            if self.record_detail_events && perspective == Perspective::Self_ && id.parse::<u32>().is_ok() {
                 self.additional_target_events.push((id, detail, self.accumulatetime.get(), targets));
             }
         }
@@ -2181,19 +2198,20 @@ impl RaceSolver {
             }
             if fires {
                 let sk = &self.pending_skills[j];
-                let (sid, perspective, rarity, effects, green, cooldown, cooldown_key) =
-                    (sk.skill_id.clone(), sk.perspective, sk.rarity, sk.effects.clone(), sk.has_green_tag, sk.cooldown, sk.cooldown_key.clone());
+                let (sid, perspective, rarity, effects, green, cooldown, cooldown_id, followup) =
+                    (sk.skill_id.clone(), sk.perspective, sk.rarity, sk.effects.clone(), sk.has_green_tag, sk.cooldown,
+                     sk.cooldown_id, sk.cooldown_key.as_bytes().ends_with(b"#followup"));
                 let is_special = sid == "asitame" || sid == "staminasyoubu";
                 self.activate_skill(&sid, perspective, rarity, &effects, green, self.pending_skills[j].detail_index, field);
                 self.cooldown_generation += 1;
                 if cooldown <= 0.0 {
-                    self.skill_cooldowns.insert(cooldown_key, f64::INFINITY);
+                    self.skill_cooldowns.insert(cooldown_id, f64::INFINITY);
                     self.armed.remove(i); self.pending_skills.remove(j); self.pending_seq.remove(j);
                 } else {
-                    if self.retail.is_some() && !cooldown_key.ends_with("#followup") {
-                        self.waiting_skill_cooldowns.insert(cooldown_key,
+                    if self.retail.is_some() && !followup {
+                        self.waiting_skill_cooldowns.insert(cooldown_id,
                             (sid.clone(), self.pending_skills[j].detail_index, cooldown));
-                    } else { self.start_skill_cooldown(cooldown_key,cooldown); }
+                    } else { self.start_skill_cooldown(cooldown_id,cooldown); }
                 }
                 if !is_special {
                     activate_count_this_frame += 1;
@@ -2374,15 +2392,16 @@ impl RaceSolver {
             (sk.skill_id.clone(), sk.perspective, sk.rarity, sk.effects.clone(), sk.has_green_tag)
         };
         let cooldown = self.pending_skills[i].cooldown;
-        let cooldown_key = self.pending_skills[i].cooldown_key.clone();
+        let cooldown_id = self.pending_skills[i].cooldown_id;
+        let followup = self.pending_skills[i].cooldown_key.as_bytes().ends_with(b"#followup");
         self.activate_skill(&skill_id, perspective, rarity, &effects, has_green_tag, self.pending_skills[i].detail_index, field);
         self.cooldown_generation += 1;
-        if cooldown <= 0.0 { self.skill_cooldowns.insert(cooldown_key, f64::INFINITY); self.pending_skills.remove(i); }
+        if cooldown <= 0.0 { self.skill_cooldowns.insert(cooldown_id, f64::INFINITY); self.pending_skills.remove(i); }
         else {
-            if self.retail.is_some() && !cooldown_key.ends_with("#followup") {
-                self.waiting_skill_cooldowns.insert(cooldown_key,
+            if self.retail.is_some() && !followup {
+                self.waiting_skill_cooldowns.insert(cooldown_id,
                     (skill_id.clone(), self.pending_skills[i].detail_index, cooldown));
-            } else { self.start_skill_cooldown(cooldown_key,cooldown); }
+            } else { self.start_skill_cooldown(cooldown_id,cooldown); }
         }
         skill_id != "asitame" && skill_id != "staminasyoubu"
     }
@@ -2410,26 +2429,44 @@ impl RaceSolver {
         let sk = &self.pending_skills[i];
         let fires = pos >= sk.trigger.start && pos < sk.trigger.end
             && (sk.extra_condition)(self, field)
-            && self.skill_cooldown_ready(&sk.cooldown_key);
+            && self.skill_cooldown_ready(sk.cooldown_id);
         if !fires { return; }
-        let (skill_id, perspective, rarity, effects, has_green_tag, detail, key) = {
+        let (skill_id, perspective, rarity, effects, has_green_tag, detail, id) = {
             let sk = &self.pending_skills[i];
-            (sk.skill_id.clone(), sk.perspective, sk.rarity, sk.effects.clone(), sk.has_green_tag, sk.detail_index, sk.cooldown_key.clone())
+            (sk.skill_id.clone(), sk.perspective, sk.rarity, sk.effects.clone(), sk.has_green_tag, sk.detail_index, sk.cooldown_id)
         };
         self.activate_skill(&skill_id, perspective, rarity, &effects, has_green_tag, detail, field);
         self.cooldown_generation += 1;
-        self.skill_cooldowns.insert(key, f64::INFINITY);
+        self.skill_cooldowns.insert(id, f64::INFINITY);
     }
 
-    fn skill_cooldown_ready(&self,key:&str)->bool {
+    fn skill_cooldown_ready(&self,key:u32)->bool {
         self.cooldown_state_ready(&self.cooldown_state(key))
     }
 
-    fn cooldown_state(&self,key:&str)->CooldownState {
-        if self.waiting_skill_cooldowns.contains_key(key) {return CooldownState::Blocked;}
-        let fixed=self.skill_cooldowns.get(key);
+    /// Assigns `cooldown_id` in key order, which keeps both lookup cost and
+    /// the iteration order of the id-keyed cooldown maps unchanged.
+    fn intern_cooldown_ids(&mut self) {
+        let mut order: Vec<usize> = (0..self.pending_skills.len()).collect();
+        order.sort_unstable_by(|&a, &b| {
+            self.pending_skills[a].cooldown_key.cmp(&self.pending_skills[b].cooldown_key)
+        });
+        let mut ids = vec![0u32; order.len()];
+        let mut keys: Vec<String> = Vec::new();
+        for &i in &order {
+            let key = &self.pending_skills[i].cooldown_key;
+            if keys.last() != Some(key) { keys.push(key.clone()); }
+            ids[i] = (keys.len() - 1) as u32;
+        }
+        for (skill, id) in self.pending_skills.iter_mut().zip(ids) { skill.cooldown_id = id; }
+        self.cooldown_keys = keys;
+    }
+
+    fn cooldown_state(&self,key:u32)->CooldownState {
+        if self.waiting_skill_cooldowns.contains_key(&key) {return CooldownState::Blocked;}
+        let fixed=self.skill_cooldowns.get(&key);
         if fixed==Some(&f64::INFINITY) {return CooldownState::Blocked;}
-        if let Some(timer)=self.retail.as_ref().and_then(|r|r.skill_cooldowns.get(key)) {return CooldownState::Timer(timer.clone());}
+        if let Some(timer)=self.retail.as_ref().and_then(|r|r.skill_cooldowns.get(&key)) {return CooldownState::Timer(timer.clone());}
         CooldownState::Until(*fixed.unwrap_or(&-1.))
     }
 
@@ -2446,7 +2483,7 @@ impl RaceSolver {
     fn pending_cooldown_ready(&self,skill:&PendingSkill)->bool {
         let cache=&skill.cooldown_cache;
         if cache.generation.get()!=self.cooldown_generation {
-            *cache.state.borrow_mut()=self.cooldown_state(&skill.cooldown_key);
+            *cache.state.borrow_mut()=self.cooldown_state(skill.cooldown_id);
             cache.generation.set(self.cooldown_generation);
             cache.ready.set(false);
         } else if cache.ready.get() {
@@ -2468,15 +2505,15 @@ impl RaceSolver {
         // Usually every waiting skill is still running; skip the collection.
         if !self.waiting_skill_cooldowns.values().any(is_expired) { return; }
         let expired: Vec<_> = self.waiting_skill_cooldowns.iter().filter(|(_, value)| is_expired(value))
-            .map(|(key,(_,_,duration))|(key.clone(),*duration)).collect();
+            .map(|(&key,(_,_,duration))|(key,*duration)).collect();
         for (key,duration) in expired {
-            self.start_skill_cooldown(key.clone(),duration);
+            self.start_skill_cooldown(key,duration);
             self.waiting_skill_cooldowns.remove(&key);
             self.cooldown_generation += 1;
         }
     }
 
-    fn start_skill_cooldown(&mut self,key:String,duration:f64) {
+    fn start_skill_cooldown(&mut self,key:u32,duration:f64) {
         self.cooldown_generation += 1;
         if self.retail.is_some() {
             let remaining=(duration as f32)*(self.course.distance as f32/1000.);
@@ -2487,7 +2524,7 @@ impl RaceSolver {
 
     fn activate_skill(&mut self, skill_id: &str, perspective: Perspective, rarity: SkillRarity, effects: &[SkillEffect], has_green_tag: bool, detail_index: usize, field: Option<&RaceField>) {
         let targets = self.apply_activation(skill_id, perspective, rarity, effects, has_green_tag, field, false, None, false, detail_index);
-        if perspective == Perspective::Self_ && skill_id.parse::<i64>().is_ok() {
+        if self.record_detail_events && perspective == Perspective::Self_ && skill_id.parse::<i64>().is_ok() {
             self.skill_detail_events.push((skill_id.to_string(), detail_index, self.accumulatetime.get()));
             self.skill_target_events.push((skill_id.to_string(), detail_index, self.accumulatetime.get(), targets));
         }
@@ -2735,7 +2772,7 @@ impl RaceSolver {
             self.activate_skill(&sk.skill_id, sk.perspective, sk.rarity, &sk.effects,
                 sk.has_green_tag, sk.detail_index, field);
             self.pending_removal.insert(sk.cooldown_key.clone());
-            self.skill_cooldowns.insert(sk.cooldown_key, f64::INFINITY);
+            self.skill_cooldowns.insert(sk.cooldown_id, f64::INFINITY);
             self.cooldown_generation += 1;
         }
     }
@@ -2753,7 +2790,7 @@ impl RaceSolver {
                 && crate::race_solver_builder::random_activation_is_general(&sk.skill_id)
                 && !excluded.contains(&sk.skill_id)
                 && (matches!(sk.rarity, SkillRarity::Gold | SkillRarity::Evolution) || (include_white && sk.rarity == SkillRarity::White)) && !self.pending_removal.contains(&sk.cooldown_key)
-                && (if self.retail.is_some() {self.skill_cooldown_ready(&sk.cooldown_key)
+                && (if self.retail.is_some() {self.skill_cooldown_ready(sk.cooldown_id)
                     && !self.random_active_details.iter().any(|((sid,_),timer)| sid == &sk.skill_id && timer.get() < 0.0)
                     && !self.running_skills.iter().any(|r|r.skill_id == sk.skill_id)}
                     else {!self.used_skills.contains(&sk.skill_id)})
@@ -2781,6 +2818,7 @@ impl RaceSolver {
         selected.into_iter().map(|idx| {
             let sk = &self.pending_skills[idx];
             RandomSkillReservation { skill_id: sk.skill_id.clone(), cooldown_key: sk.cooldown_key.clone(),
+                cooldown_id: sk.cooldown_id,
                 perspective: sk.perspective, rarity: sk.rarity, effects: sk.effects.clone(),
                 has_green_tag: sk.has_green_tag, detail_index: sk.detail_index }
         }).collect()
@@ -3151,22 +3189,29 @@ impl RaceSolver {
         if !eligible_straight || self.compete_fight_count > 0 {
             self.duel_continuous_timer = 0.0;
             self.duel_target_index = None;
-            if self.retail.is_none() { self.duel_proximity.clear(); }
+            if self.retail.is_none() {
+                self.duel_proximity.iter_mut().for_each(|slot| *slot = DUEL_ABSENT);
+            }
             return;
         }
         // CompeteFight.TargetOrderPer=50, using percentage-order half-up rounding.
         let top_half = field.order_of(i) <= ((field.n + 1) / 2).max(1);
         let (pos, lane) = (self.pos, self.lane);
         let retail_cache = self.retail.is_some();
-        let mut proximity = if retail_cache { std::mem::take(&mut self.duel_proximity) } else { BTreeMap::new() };
+        if self.duel_proximity.len() != field.n {
+            self.duel_proximity.clear();
+            self.duel_proximity.resize(field.n, DUEL_ABSENT);
+        }
+        let self_hp_ok = self.hp.hp_ratio_remaining() >= 0.15;
+        let self_duel_speed = self.retail.as_ref().map_or(self.current_speed, |r| r.duel_preupdate_speed as f64);
         let mut nearby = None;
         let mut eligible = None;
         let mut ready: Option<usize> = None;
-        let qualifies = |other: &RaceSolver, j: usize| self.hp.hp_ratio_remaining() >= 0.15 && other.hp.hp_ratio_remaining() >= 0.15
+        let qualifies = |other: &RaceSolver, j: usize| self_hp_ok && other.hp.hp_ratio_remaining() >= 0.15
             // v34: retail gates on the observed speed (current-speed
             // effects included), as Hakuraku rust-v1.0.31 case t1 shows.
             && (other.retail.as_ref().map_or(other.current_speed, |r| r.duel_preupdate_speed as f64)
-                - self.retail.as_ref().map_or(self.current_speed, |r| r.duel_preupdate_speed as f64)).abs()
+                - self_duel_speed).abs()
                 <= 0.6000000238418579
             && (top_half || field.order_of(j) <= ((field.n + 1) / 2).max(1));
         if retail_cache {
@@ -3175,12 +3220,13 @@ impl RaceSolver {
             // Retail runners can invite a finished partner while their own
             // entry window is open. Proximity, speed, HP and duel history still
             // apply; finishing alone does not disqualify the selected partner.
-            for (&j, &time) in &proximity {
-                if j == i || j >= field.n { continue; }
+            for j in 0..field.n {
+                let time = self.duel_proximity[j];
+                if j == i || time < 0.0 { continue; }
                 nearby.get_or_insert(j);
                 if qualifies(&field.solvers[j].borrow(), j) {
                     eligible.get_or_insert(j);
-                    if time >= 2.0 && ready.map_or(true, |best| time > proximity[&best]) {
+                    if time >= 2.0 && ready.map_or(true, |best| time > self.duel_proximity[best]) {
                         ready = Some(j);
                     }
                 }
@@ -3190,28 +3236,32 @@ impl RaceSolver {
                 if j == i { continue; }
                 let other = field.solvers[j].borrow();
                 if other.pos >= self.course.distance || (other.compete_fight_count > 0 && !other.duel_active) {
+                    self.duel_proximity[j] = DUEL_ABSENT;
                     continue;
                 }
                 let dist_gap = other.pos - pos;
                 let lane_gap = other.lane - lane;
                 if dist_gap.abs() <= 3.0 && lane_gap.abs() <= DUEL_LANE_GAP {
-                    proximity.insert(j, (self.duel_proximity.get(&j).copied().unwrap_or(0.0) + dt).min(2.0));
+                    let old = self.duel_proximity[j];
+                    let time = ((if old < 0.0 { 0.0 } else { old }) + dt).min(2.0);
+                    self.duel_proximity[j] = time;
                     nearby.get_or_insert(j);
                     if qualifies(&other, j) {
                         eligible.get_or_insert(j);
-                        if proximity[&j] >= 2.0
-                            && ready.map_or(true, |best| proximity[&j] > proximity[&best]) {
+                        if time >= 2.0
+                            && ready.map_or(true, |best| time > self.duel_proximity[best]) {
                             ready = Some(j);
                         }
                     }
+                } else {
+                    self.duel_proximity[j] = DUEL_ABSENT;
                 }
             }
         }
-        if retail_cache { nearby = proximity.keys().copied().find(|&j| j < field.n); }
+        if retail_cache { nearby = (0..field.n).find(|&j| self.duel_proximity[j] >= 0.0); }
         // Preserve ascending-index ties and longest-standing ready selection.
         self.duel_target_index = ready.or(eligible).or(nearby);
-        self.duel_continuous_timer = self.duel_target_index.map_or(0.0, |j| proximity[&j]);
-        self.duel_proximity = proximity;
+        self.duel_continuous_timer = self.duel_target_index.map_or(0.0, |j| self.duel_proximity[j]);
         if ready.is_none() {
             return;
         }
@@ -3355,6 +3405,7 @@ impl PendingSkill {
             prerequisite_satisfied: self.prerequisite_satisfied,
             cooldown: self.cooldown,
             cooldown_key: self.cooldown_key.clone(),
+            cooldown_id: self.cooldown_id,
             windows: self.windows.clone(),
             effects: self.effects.clone(),
             anyskill_nodes: self.anyskill_nodes.clone(),
@@ -3479,10 +3530,11 @@ impl RaceSolver {
 
         if !drops.is_empty() {
             self.pending_removal.retain(|key| !drops.contains(key.as_str()));
-            self.skill_cooldowns.retain(|key, _|
-                !drops.contains(key.split('#').next().unwrap_or(key.as_str())));
-            self.waiting_skill_cooldowns.retain(|key, _|
-                !drops.contains(key.split('#').next().unwrap_or(key.as_str())));
+            let dropped: BTreeSet<u32> = self.cooldown_keys.iter().enumerate()
+                .filter(|(_, key)| drops.contains(key.split('#').next().unwrap_or(key.as_str())))
+                .map(|(id, _)| id as u32).collect();
+            self.skill_cooldowns.retain(|id, _| !dropped.contains(id));
+            self.waiting_skill_cooldowns.retain(|id, _| !dropped.contains(id));
             self.random_gold_reservations.retain(|id| !drops.contains(id.as_str()));
             self.random_active_details.retain(|(id, _), _| !drops.contains(id.as_str()));
             self.used_skills.retain(|id| !drops.contains(id.as_str()));
@@ -3518,6 +3570,7 @@ impl RaceSolver {
             random_active_details: self.random_active_details.iter()
                 .map(|(key, timer)| (key.clone(), ctx.timer(timer))).collect(),
             waiting_skill_cooldowns: self.waiting_skill_cooldowns.clone(),
+            cooldown_keys: self.cooldown_keys.clone(),
             cooldown_generation: self.cooldown_generation,
             armed_scan: self.armed_scan,
             pending_seq: self.pending_seq.clone(),
@@ -3527,6 +3580,7 @@ impl RaceSolver {
             additional_target_events: self.additional_target_events.clone(),
             skill_target_events: self.skill_target_events.clone(),
             used_skills: self.used_skills.clone(),
+            record_detail_events: self.record_detail_events,
             skill_cooldowns: self.skill_cooldowns.clone(),
             running_skills: self.running_skills.iter().map(|skill| skill.clone_snapshot(ctx)).collect(),
             pending_overtakes: self.pending_overtakes,
@@ -3776,12 +3830,13 @@ mod movement_tests {
             perspective: Perspective::Self_, rarity: SkillRarity::White,
             trigger: Region::new(0.0, 2400.0), extra_condition: check.unwrap(),
             prerequisite: Some(std::rc::Rc::new(|s, _| s.phase == 0)), prerequisite_satisfied: false,
-            cooldown: 1.0, cooldown_key: "999903".into(),
+            cooldown: 1.0, cooldown_key: "999903".into(), cooldown_id: 0,
             windows: vec![Region::new(0.0, 2400.0)], effects: vec![], anyskill_nodes: nodes,
             stateful_check: true, cooldown_cache: Default::default(),
             ghost: false, ghost_fired: false,
         });
-        s.skill_cooldowns.insert("999903".into(), f64::INFINITY);
+        let key = s.pending_skills[0].cooldown_id;
+        s.skill_cooldowns.insert(key, f64::INFINITY);
         s.cooldown_generation += 1;
         s.activate_count[0] = 1;
         s.process_skill_priority(Some(0), None);
@@ -3789,7 +3844,7 @@ mod movement_tests {
         assert_eq!(s.skill_activation_observers.borrow().get(&node), Some(&(1, 1)));
         assert!(!s.used_skills.contains("999903"));
         // The prior observation must remain consumed after cooldown ends.
-        s.skill_cooldowns.remove("999903");
+        s.skill_cooldowns.remove(&key);
         s.cooldown_generation += 1;
         s.process_skill_priority(Some(0), None);
         assert!(!s.used_skills.contains("999903"));
@@ -3831,7 +3886,7 @@ mod movement_tests {
                         before.borrow_mut().push(('p', i));
                         i != 4 || s.phase > 0
                     })),
-                    prerequisite_satisfied: false, cooldown: 0.0, cooldown_key: id,
+                    prerequisite_satisfied: false, cooldown: 0.0, cooldown_key: id, cooldown_id: 0,
                     windows: vec![Region::new(0.0, 2400.0)], effects: vec![], anyskill_nodes: vec![100 + i],
                     stateful_check: true, cooldown_cache: Default::default(),
                     ghost: false, ghost_fired: false,
@@ -3906,7 +3961,7 @@ mod movement_tests {
                     trigger: Region::new(start, end), windows: vec![Region::new(start, end)],
                     extra_condition: std::rc::Rc::new(move |_, _| { check.borrow_mut().push(i); i % 3 == 0 }),
                     prerequisite: None, prerequisite_satisfied: false,
-                    cooldown: 0., cooldown_key: id, effects: vec![],
+                    cooldown: 0., cooldown_key: id, cooldown_id: 0, effects: vec![],
                     anyskill_nodes: if matches!(i, 1 | 3) { vec![i] } else { vec![] },
                     stateful_check: true, cooldown_cache: Default::default(),
                     ghost: false, ghost_fired: false,
@@ -4038,7 +4093,8 @@ mod movement_tests {
                 extensions: 0, unapplied: queued,
             });
             s.unapplied_running_skills = usize::from(queued > 0);
-            s.waiting_skill_cooldowns.insert("110211".into(), ("110211".into(), 0, 30.));
+            let key = 0u32;
+            s.waiting_skill_cooldowns.insert(key, ("110211".into(), 0, 30.));
             s.cooldown_generation += 1;
             s.process_skill_history(None);
             s.start_expired_skill_cooldowns();
@@ -4052,8 +4108,8 @@ mod movement_tests {
             assert_eq!(s.unapplied_running_skills, 0);
             assert_eq!(s.active_target_speed_skills.len(), expected);
             assert_eq!(s.additional_target_events.len(), expected);
-            assert!(!s.waiting_skill_cooldowns.contains_key("110211"));
-            assert!(s.retail.as_ref().unwrap().skill_cooldowns.contains_key("110211"));
+            assert!(!s.waiting_skill_cooldowns.contains_key(&key));
+            assert!(s.retail.as_ref().unwrap().skill_cooldowns.contains_key(&key));
             // Later activations cannot resurrect the completed detail.
             s.additional_skill_event(2, None, None);
             s.apply_unapplied_additional(i64::MAX, None);
@@ -4410,7 +4466,7 @@ mod movement_tests {
                 for cell in &field.solvers {
                     cell.borrow_mut().collect_retail_duel_proximity(&snapshot, snapshot.iter().any(|row| row.2), 0.0666);
                 }
-                field.solvers[0].borrow_mut().duel_proximity.insert(1, 2.0);
+                field.solvers[0].borrow_mut().duel_proximity[1] = 2.0;
             }
             field.solvers[0].borrow_mut().update_dueling(2.0, &field);
             assert_eq!(field.solvers[0].borrow().duel_active, retail);

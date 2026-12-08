@@ -1,0 +1,34 @@
+{
+  "app_commit": "0f309e2f68f9619d2b42e72f65ea860cf7385fdb",
+  "baseline_commit": "1ece5b6b52845958442b10caf0cdcdb3210d1af5",
+  "cases": 56,
+  "compact_ref_sha256": "72fb1a50dfbed7747d4fd0194ae5fc855759440e80453f526a17e98a3988793f",
+  "engine_sha256": "ff1f8a83efdebf28a55b7a5670ac91ec7d3b6a77202dfd2e7a4ffb7fc8f2bacf",
+  "files": {
+    "compact.jsonl.gz": {
+      "bytes": 255406,
+      "sha256": "b1a7ced4ac4af77ed1b31e3a6f6bb0644363e967976363c1fe99d651ceee6b9a"
+    }
+  },
+  "fork": {
+    "app_commit": "0f309e2f68f9619d2b42e72f65ea860cf7385fdb",
+    "baseline_commit": "1ece5b6b52845958442b10caf0cdcdb3210d1af5",
+    "cases": 4,
+    "files": {
+      "fork.jsonl.gz": {
+        "bytes": 17106,
+        "sha256": "ee7110b67b21b85704169663e5ed80ad2fc46f837db7c1f9dbf2734dbbac4622"
+      }
+    },
+    "fork_ref_sha256": "bcca0a35b19a8b6335593dbf9a024189f808fe1e0bae9415afa284f80ebab48f",
+    "kind": "fork-entry baseline",
+    "records": 15,
+    "stored_sha256": "ee7110b67b21b85704169663e5ed80ad2fc46f837db7c1f9dbf2734dbbac4622",
+    "worker_sha256": "ff1f8a83efdebf28a55b7a5670ac91ec7d3b6a77202dfd2e7a4ffb7fc8f2bacf",
+    "wrapper_sha256": "bb67df2ac764b43719c07b9c1032d18aa508ead83a0eba85db63169330e0bb3d"
+  },
+  "kind": "compact-record baseline",
+  "records": 556,
+  "stored_sha256": "b1a7ced4ac4af77ed1b31e3a6f6bb0644363e967976363c1fe99d651ceee6b9a",
+  "wrapper_sha256": "bb67df2ac764b43719c07b9c1032d18aa508ead83a0eba85db63169330e0bb3d"
+}

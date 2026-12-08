@@ -1,0 +1,12 @@
+[package]
+name = "prepared_ref"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "prepared_ref"
+path = "src/main.rs"
+
+[dependencies]
+globalsim = { package = "race_engine_rs", path = "__ENGINE__", default-features = false, features = ["external-geometry"] }
+serde_json = "1"

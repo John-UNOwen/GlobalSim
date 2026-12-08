@@ -1,0 +1,99 @@
+{
+  "command": "pwsh -File bench/parity/run.ps1 -Candidate <scratch worktree> -Stage build,worker,prepared,compact,fork -Jobs 10 -AppRepo <app worktree> -Baseline <baseline-v2> -BaselineAppRef 0f309e2 -KeepGoing",
+  "perturbation": {
+    "change": "state[55]=previous; -> state[55]=previous.wrapping_add(1);",
+    "file": "src/retail_random.rs",
+    "scope": "one value in the retail RNG seed state, so every retail draw shifts",
+    "worktree": "a detached scratch worktree at 3f2f0ed, removed after the check"
+  },
+  "purpose": "Prove that the parity stages detect a deliberate output change.",
+  "result": "worker, prepared and compact failed as required. fork passed: the draw moves no field the fork envelope carries, so a second perturbation checked that stage on its own.",
+  "stages": {
+    "worker": {
+      "cases": 405,
+      "checked_units": 275,
+      "failed": 10,
+      "first_failure": {
+        "case": "worker-00088",
+        "detail": {
+          "field": "lane",
+          "frame": 406,
+          "kind": "frame",
+          "left": "0000004025e6683f",
+          "right": "0000002025e6683f",
+          "runner": 0
+        },
+        "mode": "binary",
+        "seed": 0,
+        "setup": "retail-00"
+      }
+    },
+    "prepared": {
+      "cases": 76,
+      "checked_units": 348,
+      "failed": 10,
+      "first_failure": {
+        "case": "prepared-00396",
+        "detail": {
+          "field": "lane",
+          "frame": 406,
+          "kind": "frame",
+          "left": "0000004025e6683f",
+          "right": "0000002025e6683f",
+          "runner": 0
+        },
+        "path": "run",
+        "seed": 0,
+        "setup": "retail-00"
+      }
+    },
+    "compact": {
+      "cases": 56,
+      "checked_units": 556,
+      "failed": 10,
+      "first_failure": {
+        "case": "compact-00473",
+        "detail": {
+          "kind": "json",
+          "left": "61.78233337402344",
+          "path": "$.finishTimeRaw",
+          "right": "61.782352447509766"
+        },
+        "seed": -987654321,
+        "setup": "retail-05"
+      }
+    },
+    "fork": {
+      "cases": 4,
+      "checked_units": 15,
+      "failed": 0
+    }
+  },
+  "fork_stage_control": {
+    "change": "src/fork.rs: the variant fork tick is raised by one",
+    "command": "pwsh -File bench/parity/run.ps1 -Stage build,fork,compact -Candidate <scratch worktree> -Jobs 10 -KeepGoing",
+    "result": "fork failed, 10 of 15 records failed. compact still passed, so the change is fork-specific and the comparison is live.",
+    "stages": {
+      "fork": {
+        "cases": 4,
+        "checked_units": 15,
+        "failed": 10,
+        "first_failure": {
+          "case": "fork-00523",
+          "detail": {
+            "kind": "json",
+            "left": "3",
+            "path": "$.races",
+            "right": "4"
+          },
+          "seed": 0
+        }
+      },
+      "compact": {
+        "cases": 56,
+        "checked_units": 556,
+        "failed": 0
+      }
+    }
+  }
+}

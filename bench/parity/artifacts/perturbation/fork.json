@@ -1,0 +1,11 @@
+{
+  "baseline_drift": 0,
+  "candidate": "C:\\Users\\Pure Fox\\Documents\\GitHub\\GlobalSim-cpu-opt\\bench\\parity\\build\\candidate\\target\\release\\fork_ref.exe",
+  "cases": 4,
+  "elapsed_seconds": 0.159,
+  "failed_cases": 0,
+  "failures": [],
+  "records": 15,
+  "stage": "fork",
+  "stored_records": 15
+}

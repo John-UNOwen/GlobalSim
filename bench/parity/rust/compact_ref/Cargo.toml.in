@@ -1,0 +1,12 @@
+[package]
+name = "compact_ref"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "compact_ref"
+path = "src/main.rs"
+
+[dependencies]
+globalsim = { package = "race_engine_rs", path = "__ENGINE__", default-features = false, features = ["external-geometry"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }

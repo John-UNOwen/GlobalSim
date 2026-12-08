@@ -1,0 +1,112 @@
+{
+  "baseline_drift": 0,
+  "candidate": "C:\\Users\\Pure Fox\\Documents\\GitHub\\GlobalSim-cpu-opt\\bench\\parity\\build\\candidate\\target\\release\\fork_ref.exe",
+  "cases": 4,
+  "elapsed_seconds": 0.16,
+  "failed_cases": 10,
+  "failures": [
+    {
+      "case": "fork-00523",
+      "detail": {
+        "kind": "json",
+        "left": "3",
+        "path": "$.races",
+        "right": "4"
+      },
+      "seed": 0
+    },
+    {
+      "case": "fork-00523",
+      "detail": {
+        "kind": "json",
+        "left": "3",
+        "path": "$.races",
+        "right": "4"
+      },
+      "seed": 1
+    },
+    {
+      "case": "fork-00523",
+      "detail": {
+        "kind": "json",
+        "left": "3",
+        "path": "$.races",
+        "right": "4"
+      },
+      "seed": -1
+    },
+    {
+      "case": "fork-00523",
+      "detail": {
+        "kind": "json",
+        "left": "3",
+        "path": "$.races",
+        "right": "4"
+      },
+      "seed": 2147483647
+    },
+    {
+      "case": "fork-00524",
+      "detail": {
+        "kind": "json",
+        "left": "3",
+        "path": "$.races",
+        "right": "4"
+      },
+      "seed": 0
+    },
+    {
+      "case": "fork-00524",
+      "detail": {
+        "kind": "json",
+        "left": "3",
+        "path": "$.races",
+        "right": "4"
+      },
+      "seed": 1
+    },
+    {
+      "case": "fork-00524",
+      "detail": {
+        "kind": "json",
+        "left": "3",
+        "path": "$.races",
+        "right": "4"
+      },
+      "seed": -1
+    },
+    {
+      "case": "fork-00532",
+      "detail": {
+        "kind": "json",
+        "left": "178",
+        "path": "$.variants[1].forkTick",
+        "right": "179"
+      },
+      "seed": 0
+    },
+    {
+      "case": "fork-00532",
+      "detail": {
+        "kind": "json",
+        "left": "178",
+        "path": "$.variants[1].forkTick",
+        "right": "179"
+      },
+      "seed": 2147483647
+    },
+    {
+      "case": "fork-00540",
+      "detail": {
+        "kind": "json",
+        "left": "1233",
+        "path": "$.variants[0].forkTick",
+        "right": "1234"
+      },
+      "seed": 0
+    }
+  ],
+  "records": 15,
+  "stage": "fork",
+  "stored_records": 15
+}

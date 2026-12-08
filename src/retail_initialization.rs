@@ -2,7 +2,7 @@
 //! The normal native race backend is not switched until runtime ordering agrees.
 use std::collections::BTreeMap;
 use crate::json::Value;
-use crate::retail_random::{substream, RetailRandom};
+use crate::retail_random::{substream, substream_fmt, RetailRandom};
 
 // RaceParameter ctor/GetMotivationCoef (3431530/3431830): integer master
 // rate scaled by float32 0.0001, then raw Wit multiplied and clamped.
@@ -48,8 +48,8 @@ pub struct Trigger {
 #[derive(Default,Clone)]
 pub struct HorseInitialization {
     pub runtime_phase: bool,
-    pub triggers: Vec<Trigger>,
-    pub skill_enabled: BTreeMap<String,bool>,
+    pub triggers: std::rc::Rc<Vec<Trigger>>,
+    pub skill_enabled: std::rc::Rc<BTreeMap<String,bool>>,
     pub force_in_move_coefficient: f32,
     pub start_delay: f32,
     pub section_modifiers: Vec<f32>,
@@ -198,10 +198,12 @@ fn sample_trigger(name:&str,arg:i32,rng:&mut RetailRandom,course:&Value)->Result
 /// One skill term's activation windows. Paired-draws mode samples them from the
 /// (runner, skill, term) substream, so the windows do not move when the rest of
 /// the field changes.
-fn trigger_windows(paired: bool, seed: i32, runner: usize, key: &str, name: &str, argument: i32,
+fn trigger_windows(paired: bool, seed: i32, runner: usize, skill_id: &str, alternative: usize,
+                   column: &str, name: &str, argument: i32,
                    rng: &mut RetailRandom, course: &Value) -> Result<Windows, String> {
     if paired {
-        let mut stream = substream(seed, runner, key);
+        let mut stream = substream_fmt(seed, runner,
+            format_args!("T{skill_id}:{alternative}:{column}:{name}"));
         sample_trigger(name, argument, &mut stream, course)
     } else {
         sample_trigger(name, argument, rng, course)
@@ -210,7 +212,7 @@ fn trigger_windows(paired: bool, seed: i32, runner: usize, key: &str, name: &str
 
 /// One skill's wisdom lottery. Paired-draws mode uses that skill's own substream.
 fn wisdom_roll(paired: bool, seed: i32, runner: usize, sid: &str, rng: &mut RetailRandom) -> f32 {
-    if paired { substream(seed, runner, &format!("W{sid}")).real(0., 100.) } else { rng.real(0., 100.) }
+    if paired { substream_fmt(seed, runner, format_args!("W{sid}")).real(0., 100.) } else { rng.real(0., 100.) }
 }
 
 /// Seed-independent facts of one skill that the initialization would decode if
@@ -245,16 +247,15 @@ pub(crate) fn apply_extra_skill(row: &mut HorseInitialization, seed: i32, runner
     facts: &ExtraSkillFacts, course: &Value, wisdom_chance: f32) -> Result<(), String> {
     for (alternative, column, name, argument) in &facts.random_terms {
         let mut unused = RetailRandom::new(0);
-        let windows = trigger_windows(true, seed, runner,
-            &format!("T{}:{}:{}:{}", facts.skill_id, alternative, column, name),
-            name, *argument, &mut unused, course)?;
-        row.triggers.push(Trigger { skill_id: facts.skill_id.clone(), alternative: *alternative,
+        let windows = trigger_windows(true, seed, runner, &facts.skill_id, *alternative,
+            column, name, *argument, &mut unused, course)?;
+        std::rc::Rc::make_mut(&mut row.triggers).push(Trigger { skill_id: facts.skill_id.clone(), alternative: *alternative,
             field: (*column).into(), name: name.clone(), argument: *argument, windows,
             draw_start: 0, draw_end: 0 });
     }
     let mut unused = RetailRandom::new(0);
     let enabled = !facts.wisdom_checked || wisdom_chance > wisdom_roll(true, seed, runner, &facts.skill_id, &mut unused);
-    row.skill_enabled.insert(facts.skill_id.clone(), enabled);
+    std::rc::Rc::make_mut(&mut row.skill_enabled).insert(facts.skill_id.clone(), enabled);
     Ok(())
 }
 
@@ -270,8 +271,8 @@ pub fn initialize(seed:i32,horses:&[Value],course:&Value,skills:&Value,parameter
                         if !name.contains("random") {continue;}
                         if operator!="==" {return Err(format!("Untraced retail random operator: {name}{operator}"));}
                         let draw_start=rng.draw_count;
-                        let windows=trigger_windows(paired,seed,runner,&format!("T{sid}:{alternative}:{column}:{name}"),&name,argument,&mut rng,course)?;
-                        row.triggers.push(Trigger {skill_id:sid.clone(),alternative,field:column.into(),name,argument,
+                        let windows=trigger_windows(paired,seed,runner,&sid,alternative,column,&name,argument,&mut rng,course)?;
+                        std::rc::Rc::make_mut(&mut row.triggers).push(Trigger {skill_id:sid.clone(),alternative,field:column.into(),name,argument,
                             windows,draw_start,draw_end:rng.draw_count});
                     }
                 }
@@ -293,7 +294,7 @@ pub fn initialize(seed:i32,horses:&[Value],course:&Value,skills:&Value,parameter
         for entry in horse.get_array("skills")? {
             let sid=skill_id(entry)?;
             let enabled=field(skills,&sid)?.get_i64("wisdomCheck")?!=1 || chance>wisdom_roll(paired,seed,runner,&sid,&mut rng);
-            row.skill_enabled.insert(sid,enabled);
+            std::rc::Rc::make_mut(&mut row.skill_enabled).insert(sid,enabled);
         }
     }
     stages.insert("after_wisdom".into(),rng.draw_count);
@@ -387,8 +388,8 @@ pub fn initialize_cached(seed:i32,horses:&[Value],course:&Value,skills:&Value,pa
         for (sid,facts) in skills {
             for (alternative,column,name,argument) in &facts.random_terms {
                 let draw_start=rng.draw_count;
-                let windows=trigger_windows(paired,seed,runner,&format!("T{sid}:{alternative}:{column}:{name}"),name,*argument,&mut rng,course)?;
-                row.triggers.push(Trigger {skill_id:sid.clone(),alternative:*alternative,field:(*column).into(),
+                let windows=trigger_windows(paired,seed,runner,sid,*alternative,column,name,*argument,&mut rng,course)?;
+                std::rc::Rc::make_mut(&mut row.triggers).push(Trigger {skill_id:sid.clone(),alternative:*alternative,field:(*column).into(),
                     name:name.clone(),argument:*argument,windows,draw_start,draw_end:rng.draw_count});
             }
         }
@@ -407,7 +408,7 @@ pub fn initialize_cached(seed:i32,horses:&[Value],course:&Value,skills:&Value,pa
         let chance=(100.0-9000.0/number(horse,"base_wisdom")?).max(20.0);
         for (sid,facts) in skills {
             let enabled=!facts.wisdom_checked || chance>wisdom_roll(paired,seed,runner,sid,&mut rng);
-            row.skill_enabled.insert(sid.clone(),enabled);
+            std::rc::Rc::make_mut(&mut row.skill_enabled).insert(sid.clone(),enabled);
         }
     }
     stages.insert("after_wisdom".into(),rng.draw_count);
@@ -551,10 +552,10 @@ impl PreparedInitialization {
             let horse = &self.horses[at(runner)?];
             for trigger in &horse.triggers {
                 let draw_start = rng.draw_count;
-                let windows = trigger_windows(self.paired, seed, runner,
-                    &format!("T{}:{}:{}:{}", trigger.skill_id, trigger.alternative, trigger.field, trigger.name),
-                    &trigger.name, trigger.argument, &mut rng, &self.course)?;
-                row.triggers.push(Trigger { skill_id: trigger.skill_id.clone(), alternative: trigger.alternative,
+                let windows = trigger_windows(self.paired, seed, runner, &trigger.skill_id,
+                    trigger.alternative, &trigger.field, &trigger.name, trigger.argument,
+                    &mut rng, &self.course)?;
+                std::rc::Rc::make_mut(&mut row.triggers).push(Trigger { skill_id: trigger.skill_id.clone(), alternative: trigger.alternative,
                     field: trigger.field.clone(), name: trigger.name.clone(), argument: trigger.argument,
                     windows, draw_start, draw_end: rng.draw_count });
             }
@@ -571,7 +572,7 @@ impl PreparedInitialization {
             let horse = &self.horses[at(runner)?];
             for (sid, checked) in &horse.skills {
                 let enabled = !checked || horse.wisdom_chance > wisdom_roll(self.paired, seed, runner, sid, &mut rng);
-                row.skill_enabled.insert(sid.clone(), enabled);
+                std::rc::Rc::make_mut(&mut row.skill_enabled).insert(sid.clone(), enabled);
             }
         }
         stages.insert("after_wisdom".into(), rng.draw_count);
@@ -671,11 +672,11 @@ mod tests {
                     assert_eq!(a.force_in_move_coefficient.to_bits(), b.force_in_move_coefficient.to_bits());
                     assert_eq!(a.start_delay.to_bits(), b.start_delay.to_bits());
                     assert_eq!(a.triggers.len(), b.triggers.len());
-                    for (a, b) in a.triggers.iter().zip(&b.triggers) {
+                    for (a, b) in a.triggers.iter().zip(b.triggers.iter()) {
                         assert_eq!((&a.skill_id, a.alternative, &a.field, &a.name, a.argument, a.draw_start, a.draw_end),
                                    (&b.skill_id, b.alternative, &b.field, &b.name, b.argument, b.draw_start, b.draw_end));
                         match (&a.windows, &b.windows) {
-                            (Windows::Lottery(a), Windows::Lottery(b)) => assert_eq!(a, b),
+                            (Windows::Lottery(a), Windows::Lottery(b)) => assert_eq!(*a, *b),
                             (Windows::Distances(a), Windows::Distances(b)) => assert_eq!(
                                 a.iter().map(|(lo,hi)| (lo.to_bits(),hi.to_bits())).collect::<Vec<_>>(),
                                 b.iter().map(|(lo,hi)| (lo.to_bits(),hi.to_bits())).collect::<Vec<_>>()),

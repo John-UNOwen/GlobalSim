@@ -456,16 +456,19 @@ pub struct SkillData {
 }
 
 /// Skill data built for one runner, reused by later seeds of a prepared race.
-/// Keyed by skill, perspective, level and repeat count, plus the inputs that
-/// select a build path: the trigger strategy and the retail flags.
+/// Keyed by skill, then by perspective, level and repeat count, plus the inputs
+/// that select a build path: the trigger strategy and the retail flags. The
+/// outer key can be looked up with the borrowed skill id, so a seed pays no
+/// key string.
+pub(crate) type SkillVariant = (Perspective, i32, usize, u8, bool, bool);
 pub(crate) type SkillDataCache = std::rc::Rc<std::cell::RefCell<
-    std::collections::HashMap<(String, Perspective, i32, usize, u8, bool, bool), Vec<SkillData>>>>;
+    std::collections::HashMap<String, std::collections::HashMap<SkillVariant, Vec<SkillData>>>>>;
 
 type SampledTriggerIndex<'a> = BTreeMap<(&'a str, usize, &'a str), Vec<&'a crate::retail_initialization::Trigger>>;
 
 fn index_sampled_triggers(row: &crate::retail_initialization::HorseInitialization) -> SampledTriggerIndex<'_> {
     let mut index = SampledTriggerIndex::new();
-    for trigger in &row.triggers {
+    for trigger in row.triggers.iter() {
         index.entry((trigger.skill_id.as_str(), trigger.alternative, trigger.field.as_str()))
             .or_default().push(trigger);
     }
@@ -921,10 +924,13 @@ impl RaceSolverBuilder {
         let mut repeats: std::collections::HashMap<(&str, Perspective, i32), usize> = Default::default();
         for (skill_id, perspective, level, ghost) in &sequence {
             let repeat = repeats.entry((skill_id.as_str(), *perspective, *level)).or_default();
-            let key = (skill_id.clone(), *perspective, *level, *repeat, trigger_horse.strategy as u8,
+            let variant = (*perspective, *level, *repeat, trigger_horse.strategy as u8,
                 retail.is_some(), retail.is_some_and(|row| row.runtime_phase));
             *repeat += 1;
-            if let Some(cached) = self.skill_cache.as_ref().and_then(|cache| cache.borrow().get(&key).cloned()) {
+            if let Some(cached) = self.skill_cache.as_ref().and_then(|cache| {
+                let cache = cache.borrow();
+                cache.get(skill_id.as_str()).and_then(|variants| variants.get(&variant)).cloned()
+            }) {
                 skilldata.extend(cached.into_iter().map(|mut sd| { sd.ghost = *ghost; sd }));
                 continue;
             }
@@ -933,7 +939,8 @@ impl RaceSolverBuilder {
             // Seed-sampled windows and checks with their own state stay per seed.
             if let Some(cache) = &self.skill_cache {
                 if !ghost && !used_samples.get() && built.iter().all(|sd| !sd.stateful_check && !sd.stateful_prerequisite) {
-                    cache.borrow_mut().insert(key, built.clone());
+                    cache.borrow_mut().entry(skill_id.clone()).or_default()
+                        .insert(variant, built.clone());
                 }
             }
             skilldata.extend(built.into_iter().map(|mut sd| { sd.ghost = *ghost; sd }));
@@ -1053,6 +1060,7 @@ impl RaceSolverBuilder {
                 priority: definition.map_or(0,|s|s.priority),
                 has_green_tag: definition.is_some_and(|s| s.has_green_tag),
                 cooldown_key: if sd.cooldown_key.is_empty() { sd.skill_id.clone() } else { sd.cooldown_key },
+                cooldown_id: 0,
                 numeric_skill_id: sd.skill_id.parse().ok(),
                 skill_id: sd.skill_id,
                 perspective: sd.perspective,
@@ -1114,7 +1122,7 @@ mod sampled_trigger_index_tests {
             ("a", 0, "condition", "corner_random", 1),
             ("a", 0, "unrelated", "phase_random", 4),
         ].into_iter().enumerate() {
-            row.triggers.push(Trigger {
+            std::rc::Rc::make_mut(&mut row.triggers).push(Trigger {
                 skill_id: skill.into(), alternative, field: column.into(), name: name.into(), argument,
                 windows: Windows::Distances(vec![(i as f32, i as f32 + 10.0)]), draw_start: i, draw_end: i + 1,
             });

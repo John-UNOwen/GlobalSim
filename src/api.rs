@@ -263,7 +263,7 @@ impl PreparedRace {
             }
         }
         let mut value = race_solver_builder::with_skills(self.skills.clone(), || run_race(
-            &self.spec, conditions(), initialization.as_ref(), self.retail_sections, self.retail_runtime,
+            &self.spec, conditions(), initialization.as_mut(), self.retail_sections, self.retail_runtime,
             self.paired_streams, self.world_geometry.clone(), self.startup_pass, self.retain_all_frames, capture_frames,
             reduced_reply, None, roster))?;
         if let Value::Object(map) = &mut value {

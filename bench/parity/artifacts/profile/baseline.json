@@ -1,0 +1,2244 @@
+{
+  "engine": "%USERPROFILE%\\Documents\\GitHub\\GlobalSim-cpu-opt",
+  "label": "baseline",
+  "workloads": [
+    {
+      "analysis": {
+        "inclusive_top25": [
+          {
+            "name": "main",
+            "pct": 100.0
+          },
+          {
+            "name": "RtlUserThreadStart",
+            "pct": 100.0
+          },
+          {
+            "name": "std::sys::backtrace::__rust_begin_short_backtrace<void (*)(),tuple$<> >",
+            "pct": 100.0
+          },
+          {
+            "name": "profile_native::main",
+            "pct": 100.0
+          },
+          {
+            "name": "__scrt_common_main_seh",
+            "pct": 100.0
+          },
+          {
+            "name": "BaseThreadInitThunk",
+            "pct": 100.0
+          },
+          {
+            "name": "globalsim::api::PreparedRace::run_core",
+            "pct": 97.3
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 95.18
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 85.06
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 28.73
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 22.04
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 10.41
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 6.94
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 4.72
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 4.67
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 4.31
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 3.3
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 3.13
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 3.01
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::prepare",
+            "pct": 2.9
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 2.59
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.55
+          },
+          {
+            "name": "memchr",
+            "pct": 2.49
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::expire_skill_effects",
+            "pct": 2.22
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 2.22
+          }
+        ],
+        "phase_pct": [
+          {
+            "name": "physics / hp / spurt",
+            "pct": 29.03
+          },
+          {
+            "name": "skills",
+            "pct": 22.54
+          },
+          {
+            "name": "field update / pacemaker",
+            "pct": 14.71
+          },
+          {
+            "name": "lane / overtaking",
+            "pct": 9.09
+          },
+          {
+            "name": "allocator / memory",
+            "pct": 8.67
+          },
+          {
+            "name": "frame capture",
+            "pct": 6.08
+          },
+          {
+            "name": "tick loop other",
+            "pct": 4.28
+          },
+          {
+            "name": "per-seed setup",
+            "pct": 2.8
+          },
+          {
+            "name": "output encoding",
+            "pct": 1.73
+          },
+          {
+            "name": "other",
+            "pct": 1.07
+          }
+        ],
+        "self_top25": [
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 19.07
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 10.2
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 9.18
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 4.52
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 4.31
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 4.26
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 3.01
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 2.97
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 2.89
+          },
+          {
+            "name": "memchr",
+            "pct": 2.49
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 2.22
+          },
+          {
+            "name": "memmove",
+            "pct": 2.03
+          },
+          {
+            "name": "memcpy",
+            "pct": 2.01
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 1.83
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.72
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 1.69
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.66
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::pending_cooldown_ready",
+            "pct": 1.43
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$5<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 1.05
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 0.95
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 0.89
+          },
+          {
+            "name": "globalsim::race_solver::impl$3::start_expired_skill_cooldowns::closure$0",
+            "pct": 0.84
+          },
+          {
+            "name": "globalsim::binary_replay::encode",
+            "pct": 0.75
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.75
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_phase_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_phase_condition::closure$0::closure_env$5>",
+            "pct": 0.73
+          }
+        ]
+      },
+      "id": "mob-10504-compact",
+      "mode": "compact",
+      "raw": {
+        "inclusive": [
+          {
+            "name": "main",
+            "pct": 100.0
+          },
+          {
+            "name": "RtlUserThreadStart",
+            "pct": 100.0
+          },
+          {
+            "name": "std::sys::backtrace::__rust_begin_short_backtrace<void (*)(),tuple$<> >",
+            "pct": 100.0
+          },
+          {
+            "name": "profile_native::main",
+            "pct": 100.0
+          },
+          {
+            "name": "__scrt_common_main_seh",
+            "pct": 100.0
+          },
+          {
+            "name": "BaseThreadInitThunk",
+            "pct": 100.0
+          },
+          {
+            "name": "globalsim::api::PreparedRace::run_core",
+            "pct": 97.3
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 95.18
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 85.06
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 28.73
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 22.04
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 10.41
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 6.94
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 4.72
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 4.67
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 4.31
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 3.3
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 3.13
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 3.01
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::prepare",
+            "pct": 2.9
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 2.59
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.55
+          },
+          {
+            "name": "memchr",
+            "pct": 2.49
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::expire_skill_effects",
+            "pct": 2.22
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 2.22
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::pending_cooldown_ready",
+            "pct": 2.21
+          },
+          {
+            "name": "memcpy",
+            "pct": 2.18
+          },
+          {
+            "name": "globalsim::race_solver::impl$3::start_expired_skill_cooldowns::closure$0",
+            "pct": 2.16
+          },
+          {
+            "name": "memmove",
+            "pct": 2.03
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::fire_pending_skill",
+            "pct": 1.88
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.72
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::activate_skill",
+            "pct": 1.71
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.71
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::call_deactivate_hook",
+            "pct": 1.57
+          },
+          {
+            "name": "globalsim::run_race::closure$5",
+            "pct": 1.57
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::apply_activation",
+            "pct": 1.53
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$5<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 1.51
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$4",
+            "pct": 1.46
+          },
+          {
+            "name": "globalsim::binary_replay::encode",
+            "pct": 1.19
+          },
+          {
+            "name": "alloc::raw_vec::RawVecInner::finish_grow<alloc::alloc::Global>",
+            "pct": 1.09
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 1.09
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 0.89
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::cooldown_state",
+            "pct": 0.78
+          },
+          {
+            "name": "globalsim::json::obj",
+            "pct": 0.75
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.75
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_phase_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_phase_condition::closure$0::closure_env$5>",
+            "pct": 0.73
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$3<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 0.68
+          },
+          {
+            "name": "RtlGetCurrentServiceSessionId",
+            "pct": 0.68
+          },
+          {
+            "name": "globalsim::retail_random::RetailRandom::new",
+            "pct": 0.68
+          },
+          {
+            "name": "RtlReAllocateHeap",
+            "pct": 0.67
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.65
+          },
+          {
+            "name": "serde_json::de::from_trait<serde_json::read::StrRead,enum2$<serde_json::value::Value> >",
+            "pct": 0.65
+          },
+          {
+            "name": "serde_json::value::de::impl$0::deserialize<ref_mut$<serde_json::de::Deserializer<serde_json::read::StrRead> > >",
+            "pct": 0.65
+          },
+          {
+            "name": "globalsim::race_solver_builder::build_skill_data::closure$3",
+            "pct": 0.58
+          },
+          {
+            "name": "core::fmt::write",
+            "pct": 0.58
+          },
+          {
+            "name": "core::ptr::drop_glue<globalsim::retail_initialization::HorseInitialization>",
+            "pct": 0.56
+          },
+          {
+            "name": "alloc::fmt::format::format_inner",
+            "pct": 0.56
+          },
+          {
+            "name": "globalsim::json::Value::get_f64",
+            "pct": 0.53
+          },
+          {
+            "name": "alloc::raw_vec::impl$7::reserve::do_reserve_and_handle<alloc::alloc::Global>",
+            "pct": 0.49
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_history",
+            "pct": 0.49
+          }
+        ],
+        "mode": "compact",
+        "races": 2713,
+        "samples": 7967,
+        "seconds": 20.21,
+        "self": [
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 19.07
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 10.2
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 9.18
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 4.52
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 4.31
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 4.26
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 3.01
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 2.97
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 2.89
+          },
+          {
+            "name": "memchr",
+            "pct": 2.49
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 2.22
+          },
+          {
+            "name": "memmove",
+            "pct": 2.03
+          },
+          {
+            "name": "memcpy",
+            "pct": 2.01
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 1.83
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.72
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 1.69
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.66
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::pending_cooldown_ready",
+            "pct": 1.43
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$5<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 1.05
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 0.95
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 0.89
+          },
+          {
+            "name": "globalsim::race_solver::impl$3::start_expired_skill_cooldowns::closure$0",
+            "pct": 0.84
+          },
+          {
+            "name": "globalsim::binary_replay::encode",
+            "pct": 0.75
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.75
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_phase_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_phase_condition::closure$0::closure_env$5>",
+            "pct": 0.73
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::prepare",
+            "pct": 0.7
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 0.67
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.65
+          },
+          {
+            "name": "globalsim::retail_random::RetailRandom::new",
+            "pct": 0.64
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::expire_skill_effects",
+            "pct": 0.62
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$4",
+            "pct": 0.55
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 0.53
+          },
+          {
+            "name": "RtlGetCurrentServiceSessionId",
+            "pct": 0.49
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::cooldown_state",
+            "pct": 0.4
+          },
+          {
+            "name": "globalsim::race_solver_builder::build_skill_data::closure$5",
+            "pct": 0.4
+          },
+          {
+            "name": "globalsim::retail_sort::comparison_sort::sort<usize,globalsim::retail_lane::resolve_overlaps_with_order::closure_env$0>",
+            "pct": 0.4
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_corner_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_corner_condition::closure$0::closure_env$0>",
+            "pct": 0.39
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$3<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 0.36
+          },
+          {
+            "name": "d_int",
+            "pct": 0.36
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_corner_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_corner_condition::closure$0::closure_env$1>",
+            "pct": 0.35
+          },
+          {
+            "name": "RtlQueryInternalFeatureConfiguration",
+            "pct": 0.33
+          },
+          {
+            "name": "alloc::collections::btree::map::BTreeMap::remove<usize,f64,alloc::alloc::Global,usize>",
+            "pct": 0.31
+          },
+          {
+            "name": "globalsim::json::Value::get_f64",
+            "pct": 0.3
+          },
+          {
+            "name": "memcmp",
+            "pct": 0.25
+          },
+          {
+            "name": "floorf",
+            "pct": 0.24
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retire_finished_running_skills",
+            "pct": 0.24
+          },
+          {
+            "name": "globalsim::api::PreparedRace::run_core",
+            "pct": 0.23
+          },
+          {
+            "name": "GetProcessHeap",
+            "pct": 0.23
+          },
+          {
+            "name": "alloc::collections::btree::map::IntoIter::dying_next<alloc::string::String,alloc::collections::btree::set_val::SetValZST,alloc::alloc::Global>",
+            "pct": 0.21
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 0.21
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_history",
+            "pct": 0.2
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::apply_activation",
+            "pct": 0.2
+          },
+          {
+            "name": "globalsim::race_field::RaceField::distance_to_behind",
+            "pct": 0.19
+          },
+          {
+            "name": "globalsim::race_solver_builder::build_skill_data::closure$3",
+            "pct": 0.18
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_phase_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_phase_condition::closure$0::closure_env$0>",
+            "pct": 0.18
+          },
+          {
+            "name": "globalsim::race_field::RaceField::pacemaker",
+            "pct": 0.16
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_distance_rate_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_distance_rate_condition::closure$0::closure_env$5>",
+            "pct": 0.15
+          },
+          {
+            "name": "globalsim::run_race::closure$4",
+            "pct": 0.14
+          },
+          {
+            "name": "serde_json::value::de::impl$0::deserialize<ref_mut$<serde_json::de::Deserializer<serde_json::read::StrRead> > >",
+            "pct": 0.14
+          },
+          {
+            "name": "globalsim::json::obj",
+            "pct": 0.14
+          }
+        ],
+        "signature_samples": 7967,
+        "signatures": 3657
+      },
+      "seconds": 20,
+      "setup": "mob-00"
+    },
+    {
+      "analysis": {
+        "inclusive_top25": [
+          {
+            "name": "RtlUserThreadStart",
+            "pct": 100.0
+          },
+          {
+            "name": "std::sys::backtrace::__rust_begin_short_backtrace<void (*)(),tuple$<> >",
+            "pct": 100.0
+          },
+          {
+            "name": "__scrt_common_main_seh",
+            "pct": 100.0
+          },
+          {
+            "name": "profile_native::main",
+            "pct": 100.0
+          },
+          {
+            "name": "BaseThreadInitThunk",
+            "pct": 100.0
+          },
+          {
+            "name": "main",
+            "pct": 100.0
+          },
+          {
+            "name": "globalsim::api::PreparedRace::run_core",
+            "pct": 97.21
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 96.01
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 86.13
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 29.71
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 21.09
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 10.23
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 6.72
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.19
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 3.72
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 3.61
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 3.45
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 3.09
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.82
+          },
+          {
+            "name": "memmove",
+            "pct": 2.31
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 2.14
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 2.12
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::prepare",
+            "pct": 2.12
+          },
+          {
+            "name": "memchr",
+            "pct": 2.04
+          },
+          {
+            "name": "globalsim::race_solver::impl$3::start_expired_skill_cooldowns::closure$0",
+            "pct": 1.93
+          }
+        ],
+        "phase_pct": [
+          {
+            "name": "physics / hp / spurt",
+            "pct": 30.57
+          },
+          {
+            "name": "skills",
+            "pct": 22.77
+          },
+          {
+            "name": "field update / pacemaker",
+            "pct": 16.01
+          },
+          {
+            "name": "lane / overtaking",
+            "pct": 7.44
+          },
+          {
+            "name": "allocator / memory",
+            "pct": 6.97
+          },
+          {
+            "name": "frame capture",
+            "pct": 6.58
+          },
+          {
+            "name": "tick loop other",
+            "pct": 4.94
+          },
+          {
+            "name": "per-seed setup",
+            "pct": 2.52
+          },
+          {
+            "name": "output encoding",
+            "pct": 1.79
+          },
+          {
+            "name": "other",
+            "pct": 0.42
+          }
+        ],
+        "self_top25": [
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 19.26
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 10.67
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 9.66
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.17
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 4.81
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 3.45
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 2.84
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 2.82
+          },
+          {
+            "name": "memmove",
+            "pct": 2.31
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.21
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 2.12
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 2.1
+          },
+          {
+            "name": "memchr",
+            "pct": 2.04
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.87
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 1.64
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 1.53
+          },
+          {
+            "name": "memcpy",
+            "pct": 1.47
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.41
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 1.13
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::pending_cooldown_ready",
+            "pct": 1.07
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.92
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 0.9
+          },
+          {
+            "name": "globalsim::binary_replay::encode",
+            "pct": 0.88
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$5<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 0.84
+          },
+          {
+            "name": "globalsim::race_solver::impl$3::start_expired_skill_cooldowns::closure$0",
+            "pct": 0.76
+          }
+        ]
+      },
+      "id": "mob-10506-compact",
+      "mode": "compact",
+      "raw": {
+        "inclusive": [
+          {
+            "name": "RtlUserThreadStart",
+            "pct": 100.0
+          },
+          {
+            "name": "std::sys::backtrace::__rust_begin_short_backtrace<void (*)(),tuple$<> >",
+            "pct": 100.0
+          },
+          {
+            "name": "__scrt_common_main_seh",
+            "pct": 100.0
+          },
+          {
+            "name": "profile_native::main",
+            "pct": 100.0
+          },
+          {
+            "name": "BaseThreadInitThunk",
+            "pct": 100.0
+          },
+          {
+            "name": "main",
+            "pct": 100.0
+          },
+          {
+            "name": "globalsim::api::PreparedRace::run_core",
+            "pct": 97.21
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 96.01
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 86.13
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 29.71
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 21.09
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 10.23
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 6.72
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.19
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 3.72
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 3.61
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 3.45
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 3.09
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.82
+          },
+          {
+            "name": "memmove",
+            "pct": 2.31
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 2.14
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 2.12
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::prepare",
+            "pct": 2.12
+          },
+          {
+            "name": "memchr",
+            "pct": 2.04
+          },
+          {
+            "name": "globalsim::race_solver::impl$3::start_expired_skill_cooldowns::closure$0",
+            "pct": 1.93
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.87
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::expire_skill_effects",
+            "pct": 1.81
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::pending_cooldown_ready",
+            "pct": 1.74
+          },
+          {
+            "name": "globalsim::binary_replay::encode",
+            "pct": 1.64
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 1.64
+          },
+          {
+            "name": "memcpy",
+            "pct": 1.53
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 1.53
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.43
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 1.37
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::call_deactivate_hook",
+            "pct": 1.22
+          },
+          {
+            "name": "globalsim::run_race::closure$5",
+            "pct": 1.22
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::fire_pending_skill",
+            "pct": 1.2
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$3<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 1.16
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::activate_skill",
+            "pct": 1.07
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$5<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 1.07
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.92
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::apply_activation",
+            "pct": 0.92
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$4",
+            "pct": 0.9
+          },
+          {
+            "name": "alloc::raw_vec::RawVecInner::finish_grow<alloc::alloc::Global>",
+            "pct": 0.84
+          },
+          {
+            "name": "RtlGetCurrentServiceSessionId",
+            "pct": 0.82
+          },
+          {
+            "name": "round",
+            "pct": 0.82
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.74
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::cooldown_state",
+            "pct": 0.67
+          },
+          {
+            "name": "d_int",
+            "pct": 0.61
+          },
+          {
+            "name": "globalsim::json::obj",
+            "pct": 0.59
+          },
+          {
+            "name": "alloc::collections::btree::map::BTreeMap::remove<usize,f64,alloc::alloc::Global,usize>",
+            "pct": 0.55
+          },
+          {
+            "name": "globalsim::retail_initialization::impl$7::clone",
+            "pct": 0.55
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_phase_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_phase_condition::closure$0::closure_env$5>",
+            "pct": 0.53
+          },
+          {
+            "name": "core::ptr::drop_glue<enum2$<globalsim::json::Value> >",
+            "pct": 0.53
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_history",
+            "pct": 0.53
+          },
+          {
+            "name": "globalsim::race_solver_builder::build_skill_data::closure$5",
+            "pct": 0.5
+          },
+          {
+            "name": "RtlReAllocateHeap",
+            "pct": 0.48
+          },
+          {
+            "name": "globalsim::retail_sort::comparison_sort::sort<usize,globalsim::retail_lane::resolve_overlaps_with_order::closure_env$0>",
+            "pct": 0.46
+          },
+          {
+            "name": "globalsim::json::Value::get_f64",
+            "pct": 0.44
+          },
+          {
+            "name": "floorf",
+            "pct": 0.44
+          }
+        ],
+        "mode": "compact",
+        "races": 1188,
+        "samples": 4760,
+        "seconds": 12.15,
+        "self": [
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 19.26
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 10.67
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 9.66
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.17
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 4.81
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 3.45
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$1",
+            "pct": 2.84
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 2.82
+          },
+          {
+            "name": "memmove",
+            "pct": 2.31
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.21
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 2.12
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 2.1
+          },
+          {
+            "name": "memchr",
+            "pct": 2.04
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.87
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 1.64
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 1.53
+          },
+          {
+            "name": "memcpy",
+            "pct": 1.47
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.41
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 1.13
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::pending_cooldown_ready",
+            "pct": 1.07
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.92
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 0.9
+          },
+          {
+            "name": "globalsim::binary_replay::encode",
+            "pct": 0.88
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$5<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 0.84
+          },
+          {
+            "name": "globalsim::race_solver::impl$3::start_expired_skill_cooldowns::closure$0",
+            "pct": 0.76
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.74
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::expire_skill_effects",
+            "pct": 0.65
+          },
+          {
+            "name": "d_int",
+            "pct": 0.61
+          },
+          {
+            "name": "alloc::collections::btree::map::BTreeMap::remove<usize,f64,alloc::alloc::Global,usize>",
+            "pct": 0.55
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_phase_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_phase_condition::closure$0::closure_env$5>",
+            "pct": 0.53
+          },
+          {
+            "name": "globalsim::activation_conditions::live_condition::mk::closure$0::closure$0<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),globalsim::activation_conditions::live_condition::closure_env$3<f64 (*)(ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >),f64 (*)(f64,ref$<globalsim::race_solver::RaceSolver>,enum2$<core::option::Option<ref$<globalsim::race_field::RaceField> > >)> >",
+            "pct": 0.5
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::prepare",
+            "pct": 0.5
+          },
+          {
+            "name": "globalsim::race_solver_builder::build_skill_data::closure$5",
+            "pct": 0.5
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 0.48
+          },
+          {
+            "name": "globalsim::retail_sort::comparison_sort::sort<usize,globalsim::retail_lane::resolve_overlaps_with_order::closure_env$0>",
+            "pct": 0.46
+          },
+          {
+            "name": "floorf",
+            "pct": 0.44
+          },
+          {
+            "name": "RtlGetCurrentServiceSessionId",
+            "pct": 0.42
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::cooldown_state",
+            "pct": 0.42
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_corner_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_corner_condition::closure$0::closure_env$1>",
+            "pct": 0.4
+          },
+          {
+            "name": "globalsim::activation_conditions::impl$1::apply_sampled::closure$4",
+            "pct": 0.38
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retire_finished_running_skills",
+            "pct": 0.36
+          },
+          {
+            "name": "ZwFreeVirtualMemory",
+            "pct": 0.34
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_corner_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_corner_condition::closure$0::closure_env$0>",
+            "pct": 0.32
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_phase_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_phase_condition::closure$0::closure_env$0>",
+            "pct": 0.32
+          },
+          {
+            "name": "alloc::collections::btree::map::IntoIter::dying_next<alloc::string::String,alloc::collections::btree::set_val::SetValZST,alloc::alloc::Global>",
+            "pct": 0.29
+          },
+          {
+            "name": "RtlQueryInternalFeatureConfiguration",
+            "pct": 0.29
+          },
+          {
+            "name": "GetProcessHeap",
+            "pct": 0.29
+          },
+          {
+            "name": "globalsim::json::Value::get_f64",
+            "pct": 0.29
+          },
+          {
+            "name": "round",
+            "pct": 0.25
+          },
+          {
+            "name": "profile_native::main",
+            "pct": 0.23
+          },
+          {
+            "name": "globalsim::race_field::RaceField::distance_to_behind",
+            "pct": 0.21
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::apply_activation",
+            "pct": 0.21
+          },
+          {
+            "name": "globalsim::activation_conditions::retail_distance_rate_condition::closure$0::filter::closure$0::closure$0<globalsim::activation_conditions::retail_distance_rate_condition::closure$0::closure_env$5>",
+            "pct": 0.19
+          },
+          {
+            "name": "globalsim::race_field::RaceField::flush_skill_effects",
+            "pct": 0.19
+          },
+          {
+            "name": "globalsim::race_field::RaceField::pacemaker",
+            "pct": 0.17
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_history",
+            "pct": 0.15
+          },
+          {
+            "name": "memcmp",
+            "pct": 0.15
+          },
+          {
+            "name": "globalsim::race_solver_builder::build_skill_data::closure$3",
+            "pct": 0.15
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 0.13
+          },
+          {
+            "name": "globalsim::run_race::closure$5",
+            "pct": 0.11
+          }
+        ],
+        "signature_samples": 4760,
+        "signatures": 2539
+      },
+      "seconds": 12,
+      "setup": "mob-01"
+    },
+    {
+      "analysis": {
+        "inclusive_top25": [
+          {
+            "name": "BaseThreadInitThunk",
+            "pct": 100.0
+          },
+          {
+            "name": "__scrt_common_main_seh",
+            "pct": 100.0
+          },
+          {
+            "name": "main",
+            "pct": 100.0
+          },
+          {
+            "name": "profile_native::main",
+            "pct": 100.0
+          },
+          {
+            "name": "std::sys::backtrace::__rust_begin_short_backtrace<void (*)(),tuple$<> >",
+            "pct": 100.0
+          },
+          {
+            "name": "RtlUserThreadStart",
+            "pct": 100.0
+          },
+          {
+            "name": "globalsim::api::PreparedRace::run_core",
+            "pct": 79.87
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 79.85
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 73.91
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 31.2
+          },
+          {
+            "name": "globalsim::json::write_value",
+            "pct": 19.37
+          },
+          {
+            "name": "globalsim::json::write_cached_frame_parts",
+            "pct": 19.07
+          },
+          {
+            "name": "globalsim::json::write_number",
+            "pct": 17.39
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 5.54
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.14
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 4.91
+          },
+          {
+            "name": "trunc",
+            "pct": 4.81
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 4.66
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 4.39
+          },
+          {
+            "name": "core::fmt::write",
+            "pct": 3.06
+          },
+          {
+            "name": "core::fmt::float::float_to_decimal_common_shortest<f64>",
+            "pct": 2.91
+          },
+          {
+            "name": "memmove",
+            "pct": 2.76
+          },
+          {
+            "name": "core::str::converts::from_utf8",
+            "pct": 2.38
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.26
+          },
+          {
+            "name": "d_int",
+            "pct": 2.11
+          }
+        ],
+        "phase_pct": [
+          {
+            "name": "physics / hp / spurt",
+            "pct": 31.48
+          },
+          {
+            "name": "field update / pacemaker",
+            "pct": 20.58
+          },
+          {
+            "name": "output encoding",
+            "pct": 16.84
+          },
+          {
+            "name": "lane / overtaking",
+            "pct": 11.55
+          },
+          {
+            "name": "frame capture",
+            "pct": 6.49
+          },
+          {
+            "name": "skills",
+            "pct": 5.94
+          },
+          {
+            "name": "tick loop other",
+            "pct": 4.06
+          },
+          {
+            "name": "allocator / memory",
+            "pct": 1.4
+          },
+          {
+            "name": "other",
+            "pct": 1.25
+          },
+          {
+            "name": "per-seed setup",
+            "pct": 0.4
+          }
+        ],
+        "self_top25": [
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 21.28
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 14.56
+          },
+          {
+            "name": "globalsim::json::write_number",
+            "pct": 6.77
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 5.54
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.14
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 4.44
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 3.78
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 3.61
+          },
+          {
+            "name": "memmove",
+            "pct": 2.76
+          },
+          {
+            "name": "trunc",
+            "pct": 2.71
+          },
+          {
+            "name": "core::str::converts::from_utf8",
+            "pct": 2.38
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 2.33
+          },
+          {
+            "name": "d_int",
+            "pct": 2.11
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 1.93
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.93
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 1.73
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.65
+          },
+          {
+            "name": "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+            "pct": 1.63
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 1.58
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 1.1
+          },
+          {
+            "name": "globalsim::json::write_cached_frame_parts",
+            "pct": 1.08
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.85
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.73
+          },
+          {
+            "name": "core::fmt::float::float_to_decimal_common_shortest<f64>",
+            "pct": 0.65
+          },
+          {
+            "name": "globalsim::retail_sort::comparison_sort::sort<usize,globalsim::retail_lane::resolve_overlaps_with_order::closure_env$0>",
+            "pct": 0.65
+          }
+        ]
+      },
+      "id": "v77-example-run-json",
+      "mode": "run_json",
+      "raw": {
+        "inclusive": [
+          {
+            "name": "BaseThreadInitThunk",
+            "pct": 100.0
+          },
+          {
+            "name": "__scrt_common_main_seh",
+            "pct": 100.0
+          },
+          {
+            "name": "main",
+            "pct": 100.0
+          },
+          {
+            "name": "profile_native::main",
+            "pct": 100.0
+          },
+          {
+            "name": "std::sys::backtrace::__rust_begin_short_backtrace<void (*)(),tuple$<> >",
+            "pct": 100.0
+          },
+          {
+            "name": "RtlUserThreadStart",
+            "pct": 100.0
+          },
+          {
+            "name": "globalsim::api::PreparedRace::run_core",
+            "pct": 79.87
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 79.85
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 73.91
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 31.2
+          },
+          {
+            "name": "globalsim::json::write_value",
+            "pct": 19.37
+          },
+          {
+            "name": "globalsim::json::write_cached_frame_parts",
+            "pct": 19.07
+          },
+          {
+            "name": "globalsim::json::write_number",
+            "pct": 17.39
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 5.54
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.14
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 4.91
+          },
+          {
+            "name": "trunc",
+            "pct": 4.81
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 4.66
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 4.39
+          },
+          {
+            "name": "core::fmt::write",
+            "pct": 3.06
+          },
+          {
+            "name": "core::fmt::float::float_to_decimal_common_shortest<f64>",
+            "pct": 2.91
+          },
+          {
+            "name": "memmove",
+            "pct": 2.76
+          },
+          {
+            "name": "core::str::converts::from_utf8",
+            "pct": 2.38
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 2.26
+          },
+          {
+            "name": "d_int",
+            "pct": 2.11
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 2.01
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 1.93
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 1.73
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.65
+          },
+          {
+            "name": "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+            "pct": 1.63
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 1.28
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 0.88
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.85
+          },
+          {
+            "name": "core::ptr::drop_glue<enum2$<globalsim::json::Value> >",
+            "pct": 0.73
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.73
+          },
+          {
+            "name": "memcpy",
+            "pct": 0.65
+          },
+          {
+            "name": "globalsim::retail_sort::comparison_sort::sort<usize,globalsim::retail_lane::resolve_overlaps_with_order::closure_env$0>",
+            "pct": 0.65
+          },
+          {
+            "name": "RtlDeleteBoundaryDescriptor",
+            "pct": 0.63
+          },
+          {
+            "name": "RtlGetCurrentServiceSessionId",
+            "pct": 0.63
+          },
+          {
+            "name": "RtlTryEnterCriticalSection",
+            "pct": 0.6
+          },
+          {
+            "name": "ZwFreeVirtualMemory",
+            "pct": 0.58
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::expire_skill_effects",
+            "pct": 0.48
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_history",
+            "pct": 0.48
+          },
+          {
+            "name": "alloc::collections::btree::map::IntoIter::dying_next<alloc::string::String,alloc::collections::btree::set_val::SetValZST,alloc::alloc::Global>",
+            "pct": 0.45
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 0.45
+          },
+          {
+            "name": "core::fmt::Formatter::write_formatted_parts",
+            "pct": 0.4
+          },
+          {
+            "name": "floorf",
+            "pct": 0.4
+          },
+          {
+            "name": "alloc::collections::btree::map::BTreeMap::remove<usize,f64,alloc::alloc::Global,usize>",
+            "pct": 0.38
+          },
+          {
+            "name": "alloc::string::impl$63::write_str",
+            "pct": 0.38
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 0.35
+          },
+          {
+            "name": "globalsim::race_solver::retail_impl::RetailRuntimeConfig::new",
+            "pct": 0.33
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 0.3
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retire_finished_running_skills",
+            "pct": 0.28
+          },
+          {
+            "name": "globalsim::race_field::RaceField::flush_skill_effects",
+            "pct": 0.28
+          },
+          {
+            "name": "alloc::raw_vec::RawVecInner::finish_grow<alloc::alloc::Global>",
+            "pct": 0.25
+          },
+          {
+            "name": "globalsim::json::Value::get_f64",
+            "pct": 0.23
+          },
+          {
+            "name": "globalsim::json::obj",
+            "pct": 0.2
+          },
+          {
+            "name": "globalsim::race_field::RaceField::pacemaker",
+            "pct": 0.2
+          },
+          {
+            "name": "GetProcessHeap",
+            "pct": 0.15
+          },
+          {
+            "name": "alloc::raw_vec::impl$7::reserve::do_reserve_and_handle<alloc::alloc::Global>",
+            "pct": 0.13
+          }
+        ],
+        "mode": "run_json",
+        "races": 1706,
+        "samples": 3990,
+        "seconds": 10.11,
+        "self": [
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_forward_retail_with_roster",
+            "pct": 21.28
+          },
+          {
+            "name": "globalsim::race_field::RaceField::step_all",
+            "pct": 14.56
+          },
+          {
+            "name": "globalsim::json::write_number",
+            "pct": 6.77
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::collect_nearby::closure$0",
+            "pct": 5.54
+          },
+          {
+            "name": "globalsim::retail_geometry::CourseGeometry::position",
+            "pct": 5.14
+          },
+          {
+            "name": "globalsim::race_field::RaceField::update",
+            "pct": 4.44
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_priority",
+            "pct": 3.78
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::prepare_retail_tick",
+            "pct": 3.61
+          },
+          {
+            "name": "memmove",
+            "pct": 2.76
+          },
+          {
+            "name": "trunc",
+            "pct": 2.71
+          },
+          {
+            "name": "core::str::converts::from_utf8",
+            "pct": 2.38
+          },
+          {
+            "name": "globalsim::run_race",
+            "pct": 2.33
+          },
+          {
+            "name": "d_int",
+            "pct": 2.11
+          },
+          {
+            "name": "alloc::vec::spec_extend::impl$1::spec_extend<array$<f64,6>,core::iter::adapters::map::Map<core::ops::range::Range<usize>,globalsim::run_race::closure_env$21>,alloc::alloc::Global>",
+            "pct": 1.93
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::update_dueling",
+            "pct": 1.93
+          },
+          {
+            "name": "globalsim::retail_lane::impl$1::update_targets::closure$2",
+            "pct": 1.73
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retail_lane_context",
+            "pct": 1.65
+          },
+          {
+            "name": "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+            "pct": 1.63
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::step_field_conditions",
+            "pct": 1.58
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::PassingSnapshot::rebuild",
+            "pct": 1.1
+          },
+          {
+            "name": "globalsim::json::write_cached_frame_parts",
+            "pct": 1.08
+          },
+          {
+            "name": "globalsim::race_field::retail_impl::resort_by_position",
+            "pct": 0.85
+          },
+          {
+            "name": "globalsim::hp_policy::GameHpState::hp_per_second",
+            "pct": 0.73
+          },
+          {
+            "name": "core::fmt::float::float_to_decimal_common_shortest<f64>",
+            "pct": 0.65
+          },
+          {
+            "name": "globalsim::retail_sort::comparison_sort::sort<usize,globalsim::retail_lane::resolve_overlaps_with_order::closure_env$0>",
+            "pct": 0.65
+          },
+          {
+            "name": "memcpy",
+            "pct": 0.65
+          },
+          {
+            "name": "ZwFreeVirtualMemory",
+            "pct": 0.58
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::expire_skill_effects",
+            "pct": 0.48
+          },
+          {
+            "name": "alloc::collections::btree::map::IntoIter::dying_next<alloc::string::String,alloc::collections::btree::set_val::SetValZST,alloc::alloc::Global>",
+            "pct": 0.45
+          },
+          {
+            "name": "floorf",
+            "pct": 0.4
+          },
+          {
+            "name": "RtlAllocateHeap",
+            "pct": 0.38
+          },
+          {
+            "name": "alloc::collections::btree::map::BTreeMap::remove<usize,f64,alloc::alloc::Global,usize>",
+            "pct": 0.38
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::start_expired_skill_cooldowns",
+            "pct": 0.35
+          },
+          {
+            "name": "globalsim::race_field::RaceField::flush_skill_effects",
+            "pct": 0.28
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::retire_finished_running_skills",
+            "pct": 0.28
+          },
+          {
+            "name": "globalsim::race_field::RaceField::pacemaker",
+            "pct": 0.2
+          },
+          {
+            "name": "globalsim::race_solver::RaceSolver::process_skill_history",
+            "pct": 0.18
+          },
+          {
+            "name": "globalsim::json::Value::get_f64",
+            "pct": 0.18
+          },
+          {
+            "name": "alloc::string::impl$63::write_str",
+            "pct": 0.15
+          },
+          {
+            "name": "GetProcessHeap",
+            "pct": 0.15
+          },
+          {
+            "name": "globalsim::json::write_value",
+            "pct": 0.13
+          },
+          {
+            "name": "globalsim::race_field::RaceField::distance_to_behind",
+            "pct": 0.1
+          },
+          {
+            "name": "core::num::imp::flt2dec::strategy::dragon::format_shortest",
+            "pct": 0.1
+          },
+          {
+            "name": "globalsim::race_solver_builder::RaceSolverBuilder::build",
+            "pct": 0.1
+          },
+          {
+            "name": "core::fmt::write",
+            "pct": 0.1
+          },
+          {
+            "name": "globalsim::race_solver_builder::impl$1::with_asiwotameru::closure$0::closure$0",
+            "pct": 0.08
+          },
+          {
+            "name": "core::num::imp::flt2dec::digits_to_dec_str",
+            "pct": 0.08
+          },
+          {
+            "name": "memchr",
+            "pct": 0.08
+          },
+          {
+            "name": "RtlQueryInternalFeatureConfiguration",
+            "pct": 0.05
+          },
+          {
+            "name": "memcmp",
+            "pct": 0.05
+          },
+          {
+            "name": "RtlFreeHeap",
+            "pct": 0.05
+          },
+          {
+            "name": "core::iter::adapters::flatten::impl$3::next<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<core::cell::RefCell<globalsim::race_solver::RaceSolver> > >,alloc::vec::Vec<enum2$<globalsim::json::Value>,alloc::alloc::Global>,globalsim::run_race::closure_env$32>",
+            "pct": 0.05
+          },
+          {
+            "name": "globalsim::race_solver::retail_impl::RetailRuntimeConfig::new",
+            "pct": 0.05
+          },
+          {
+            "name": "core::fmt::Formatter::write_formatted_parts",
+            "pct": 0.05
+          },
+          {
+            "name": "memset",
+            "pct": 0.05
+          },
+          {
+            "name": "globalsim::race_field::RaceField::cache_skill_activations",
+            "pct": 0.05
+          },
+          {
+            "name": "globalsim::json::obj",
+            "pct": 0.03
+          },
+          {
+            "name": "core::ptr::drop_glue<enum2$<core::option::Option<globalsim::race_solver::retail_impl::RetailRuntimeState> > >",
+            "pct": 0.03
+          },
+          {
+            "name": "RtlDeleteBoundaryDescriptor",
+            "pct": 0.03
+          },
+          {
+            "name": "core::num::imp::bignum::Big64x20::mul_pow2",
+            "pct": 0.03
+          }
+        ],
+        "signature_samples": 3990,
+        "signatures": 1985
+      },
+      "seconds": 10,
+      "setup": "example-v77-race"
+    }
+  ]
+}

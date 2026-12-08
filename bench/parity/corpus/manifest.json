@@ -1,0 +1,137 @@
+{
+  "counts": {
+    "cases": 541,
+    "compact_cases": 56,
+    "compact_seed_races": 556,
+    "fork_cases": 4,
+    "fork_seed_races": 15,
+    "prepared_cases": 76,
+    "prepared_seed_races": 348,
+    "setups": 147,
+    "worker_cases": 405,
+    "worker_seed_races": 3102
+  },
+  "effect_targets_used": [
+    1,
+    4,
+    9,
+    10,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23
+  ],
+  "effect_types_used": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    13,
+    14,
+    21,
+    22,
+    27,
+    28,
+    29,
+    31,
+    32,
+    35,
+    37
+  ],
+  "examples": [
+    "example-app-compare-race",
+    "example-cm-10506-race",
+    "example-cm-10701-race",
+    "example-cm-10808-race",
+    "example-cm-10903-race",
+    "example-cm-11103-race",
+    "example-race",
+    "example-retail-race",
+    "example-v74-race",
+    "example-v75-race",
+    "example-v76-race",
+    "example-v77-race"
+  ],
+  "files": {
+    "cases.jsonl": {
+      "bytes": 136372,
+      "sha256": "4803f8ef411602da062a3edb0c88a1ecd5bfc9bb46a930ce531961052d24b4b8"
+    },
+    "data/v70-skill-data.json": {
+      "sha256": "e1a713c38d4cfb1478144b9e641e82e5c996dd777af0b375351fa6bd21bc5a84"
+    },
+    "setups.jsonl": {
+      "bytes": 234582,
+      "sha256": "f50340ec3f9cd442bf2d47c33035b1f1ad3c0385ae17681ac56553b00e35a0b6"
+    },
+    "tables/mob-presets.json": {
+      "sha256": "b7be420a17f01bd542aa2a64897505ce28d08e221491f570a3ea5915f1befcc2"
+    },
+    "tables/skills-merged.json": {
+      "sha256": "6830a22ca4fb3c4f6467a2fc24b95fb35a96197b492498ed5a6c96a66b2969b5"
+    }
+  },
+  "fixtures": 85,
+  "generator_seed": 20261207,
+  "ghost_setups": [
+    "retail-30",
+    "retail-31",
+    "retail-32"
+  ],
+  "rack": [
+    "100103111",
+    "104901211",
+    "101801211",
+    "102602211",
+    "105901211",
+    "110581",
+    "201021",
+    "100502111",
+    "100661",
+    "100701111",
+    "103801111",
+    "104401211",
+    "105901111",
+    "1100011",
+    "110071",
+    "200781",
+    "200791",
+    "200831",
+    "200851",
+    "201231",
+    "201261",
+    "202051",
+    "202161",
+    "202361",
+    "300071",
+    "300081",
+    "300091",
+    "300101"
+  ],
+  "seed_races_by_mode": {
+    "binary": 536,
+    "binary-omit": 468,
+    "binary-sparse": 72,
+    "compact-compact": 468,
+    "compact-field": 70,
+    "compact-gated": 18,
+    "fork": 12,
+    "fork-gated": 3,
+    "json": 1014,
+    "json-omit": 866,
+    "json-sparse": 146,
+    "run-binary": 142,
+    "run-json": 32,
+    "run_reduced-binary": 142,
+    "run_reduced-json": 32
+  },
+  "skill_pool": 1004,
+  "skills_used": 403
+}

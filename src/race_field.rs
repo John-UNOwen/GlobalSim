@@ -215,6 +215,9 @@ impl RaceField {
         let RankBuffers { positions, indices: idx, ranks: rank_of } = &mut *buffers;
         positions.clear();
         positions.extend(self.solvers.iter().map(|s| s.borrow().pos));
+        // Every runner shares one course, so its finish distance is read once.
+        let course_distance = self.solvers.first()
+            .map_or(f64::INFINITY, |solver| solver.borrow().course.distance);
         // Equivalent to a stable descending sort of 0..n: ties keep index order.
         // Start from an earlier order, which is nearly sorted already.
         if idx.len() != self.n {
@@ -261,7 +264,7 @@ impl RaceField {
             let ranks = self.rank_of.borrow();
             let order = self.order.borrow();
             for i in 0..self.n {
-                if previous[i] >= self.solvers[i].borrow().course.distance { continue; }
+                if previous[i] >= course_distance { continue; }
                 let mut solver = self.solvers[i].borrow_mut();
                 let improved = prev[i] > ranks[i];
                 let mut event = improved;
@@ -755,13 +758,16 @@ impl RaceField {
     fn update_pacemaker(&self, order: &[usize]) {
         #[cfg(feature = "experimental-pacemaker-staging")]
         let preview = self.pm_forward_preview.replace(None);
+        // The rank pass just published the live positions, so one borrow
+        // replaces a solver borrow per runner and per distance test.
+        let positions = self.previous_positions.borrow();
+        let Some(live) = positions.as_ref() else { return; };
         // Runaway shares the Front Runner group; it does not outrank it.
         let style = |i: usize| self.strategies[i].base_running_style() as usize;
-        let pos = |i: usize| self.solvers[i].borrow().pos as f32;
-        let Some(overall) = order.iter().copied().find(|&i| {
-            let h=self.solvers[i].borrow(); h.pos < h.course.distance
-        }) else { return; };
-        let distance=self.solvers[overall].borrow().course.distance as f32;
+        let pos = |i: usize| live[i] as f32;
+        let distance64 = self.solvers.first().map_or(f64::INFINITY, |s| s.borrow().course.distance);
+        let Some(overall) = order.iter().copied().find(|&i| live[i] < distance64) else { return; };
+        let distance=distance64 as f32;
         let section=crate::retail_physics::target_speed_indices(pos(overall),distance).0;
         let previous=self.section_pacemaker.get();
         let (end, range, threshold) = {
@@ -775,9 +781,7 @@ impl RaceField {
         if previous.is_some() && section as f32 >= end && !self.pm_handed.get() { return; }
         let mut active = self.pacemaker_active.take();
         active.clear();
-        active.extend(order.iter().copied().filter(|&i| {
-            let h=self.solvers[i].borrow(); h.pos < h.course.distance
-        }));
+        active.extend(order.iter().copied().filter(|&i| live[i] < distance64));
         let forward=active.iter().map(|&i|style(i)).min().unwrap();
         let leader=*active.iter().find(|&&i|style(i)==forward).unwrap();
         let (mut selected, old_section)=previous.unwrap_or((leader,0));

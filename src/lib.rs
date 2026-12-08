@@ -621,7 +621,7 @@ fn is_usable(
 }
 
 fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_conditions::Condition>,
-            retail: Option<&retail_initialization::Initialization>, retail_sections:bool,
+            mut retail: Option<&mut retail_initialization::Initialization>, retail_sections:bool,
             retail_runtime:bool, paired_streams:bool, world_geometry:Option<Rc<retail_geometry::CourseGeometry>>,
             startup_pass:bool, retain_all_frames:bool, capture_frames:bool, reduced_reply:bool,
             replay_worker: Option<&mut replay_worker::ReplayWorker>,
@@ -660,7 +660,7 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
     let mut solvers = Vec::with_capacity(spec.horses.len());
     for (i, h) in spec.horses.iter().enumerate() {
         let mut builder = new_builder(conditions, spec.seed, i, spec, h, retail_runtime, prepared_roster)?;
-        builder.retail_initialization=retail.map(|init|init.horses[i].clone());
+        builder.retail_initialization=retail.as_ref().map(|init|init.horses[i].clone());
         if let Some(row)=&mut builder.retail_initialization {row.runtime_phase=retail_runtime;}
         for (skill_id, level, _is_unique) in &h.skills {
             builder.add_skill(skill_id, *level);
@@ -791,7 +791,9 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
             }
         };
 
-        if let Some(init)=retail {solver.start_delay=init.horses[i].start_delay as f64;}
+        if let Some(init)=retail.as_ref() {solver.start_delay=init.horses[i].start_delay as f64;}
+        // Reduced replies never serialize the detailed event arrays.
+        solver.record_detail_events = !reduced_reply;
         // The null lane controller keeps this initial target throughout a
         // straight race, so both lane and target must use the actual gate.
         solver.set_starting_lane(starts[i].1);
@@ -805,7 +807,9 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
     }
 
     if retail_sections || retail_runtime {
-        let mut init=retail.ok_or("Retail sections require initialization")?.clone();
+        // The caller drops this initialization after the run, so the sections
+        // and rushing pass can borrow it instead of cloning every row.
+        let init = retail.as_mut().ok_or("Retail sections require initialization")?;
         let courses=bundled_courses()?;
         let parameters=bundled_parameters()?;
         let horses:Vec<_>=solvers.iter().map(|s|(s.horse.wisdom as f32,(s.modifiers_kakari_chance*100.0) as f32)).collect();
@@ -814,7 +818,7 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
         let rush_seed=if paired_streams {
             Some(i32::try_from(spec.seed).map_err(|_|"Retail seed must be a signed 32-bit integer")?)
         } else {None};
-        retail_initialization::initialize_sections_and_rushing(&mut init,&horses,
+        retail_initialization::initialize_sections_and_rushing(init,&horses,
             courses.get(&spec.course_id.to_string()).ok_or("Missing retail course")?,
             parameters.get("parameters").ok_or("Missing retail parameters")?,rush_seed)?;
         let runtime_config=if retail_runtime {
@@ -1043,7 +1047,7 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
             ("gutsOrder", json::num(if retail_runtime { parameter_orders[0][i] as f64 } else { 0. })),
             ("wizOrder", json::num(if retail_runtime { parameter_orders[1][i] as f64 } else { 0. })),
             ("hpEmptyOnRace", s.retail.as_ref().map_or(Value::Null, |r| Value::Bool(r.hp_empty_on_race))),
-            ("startDelayTime", json::num(retail.map_or(s.start_delay, |init| init.horses[i].start_delay as f64))),
+            ("startDelayTime", json::num(retail.as_ref().map_or(s.start_delay, |init| init.horses[i].start_delay as f64))),
             ("lastSpurtStartDistance", json::num(last_spurt)),
             ("actualLastSpurtStartTime", s.actual_last_spurt_start_time.map(json::num).unwrap_or(Value::Null)),
             ("actualLastSpurtStartDistance", s.actual_last_spurt_start_distance.map(json::num).unwrap_or(Value::Null)),
@@ -1637,7 +1641,7 @@ fn legacy_reply(spec_json: Value, capture_frames: bool,
     }
     let retain_all_frames = spec_json.get("retainAllFrames").and_then(Value::as_bool)==Some(true);
     let encoder = if retain_all_frames && capture_frames && gate_perm.is_none() { replay_worker } else { None };
-    let mut result=run_race(&spec, conditions,retail.as_ref(),retail_sections,retail_runtime,paired_streams,world_geometry,startup_pass,retain_all_frames,capture_frames,false,encoder,&mut None)?;
+    let mut result=run_race(&spec, conditions,retail.as_mut(),retail_sections,retail_runtime,paired_streams,world_geometry,startup_pass,retain_all_frames,capture_frames,false,encoder,&mut None)?;
     if let Value::Object(map)=&mut result {
         map.insert("experimentalRetailInitialization".into(),Value::Bool(retail.is_some()));
         // Only paired replies carry the key, so default-mode replies stay

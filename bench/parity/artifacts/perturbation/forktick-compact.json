@@ -1,0 +1,11 @@
+{
+  "baseline_drift": 0,
+  "candidate": "C:\\Users\\Pure Fox\\Documents\\GitHub\\GlobalSim-cpu-opt\\bench\\parity\\build\\candidate\\target\\release\\compact_ref.exe",
+  "cases": 56,
+  "elapsed_seconds": 0.733,
+  "failed_cases": 0,
+  "failures": [],
+  "records": 556,
+  "stage": "compact",
+  "stored_records": 556
+}

@@ -1,0 +1,147 @@
+{
+  "baseline": "C:\\Users\\Pure Fox\\Documents\\GitHub\\GlobalSim-cpu-opt-baseline-v2\\target\\release\\race_engine_rs_v2.exe",
+  "candidate": "C:\\Users\\PUREFO~1\\AppData\\Local\\Temp\\dsh-scratch\\GlobalSim-cpu-opt\\perturbed\\target\\release\\race_engine_rs_v2.exe",
+  "cases": 405,
+  "elapsed_seconds": 4.961,
+  "failed_cases": 10,
+  "failures": [
+    {
+      "case": "worker-00088",
+      "detail": {
+        "field": "lane",
+        "frame": 406,
+        "kind": "frame",
+        "left": "0000004025e6683f",
+        "right": "0000002025e6683f",
+        "runner": 0
+      },
+      "mode": "binary",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-00"
+    },
+    {
+      "case": "worker-00096",
+      "detail": {
+        "field": "lane",
+        "frame": 568,
+        "kind": "frame",
+        "left": "0000000055e39e3f",
+        "right": "0000004055e39e3f",
+        "runner": 1
+      },
+      "mode": "binary",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-03"
+    },
+    {
+      "case": "worker-00100",
+      "detail": {
+        "kind": "raw-byte",
+        "left": "{\"actualLastSpurtStartDistance\":868.432861328125,\"actualLastSpurtStartTime\":43.4",
+        "offset": 2111,
+        "right": "{\"actualLastSpurtStartDistance\":868.4328002929688,\"actualLastSpurtStartTime\":43."
+      },
+      "mode": "binary",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-05"
+    },
+    {
+      "case": "worker-00104",
+      "detail": {
+        "kind": "json",
+        "left": "0.038500986993312836",
+        "path": "$.results[4].startDelayTime",
+        "right": "0.03850098326802254"
+      },
+      "mode": "binary",
+      "seed": -987654321,
+      "seed_index": 6,
+      "setup": "retail-07"
+    },
+    {
+      "case": "worker-00108",
+      "detail": {
+        "kind": "raw-byte",
+        "left": "tartCount\":0,\"startDelayTime\":0.028272924944758415,\"wizOrder\":0},{\"actualLastSpu",
+        "offset": 3353,
+        "right": "tartCount\":0,\"startDelayTime\":0.028272921219468117,\"wizOrder\":0},{\"actualLastSpu"
+      },
+      "mode": "binary",
+      "seed": 1,
+      "seed_index": 1,
+      "setup": "retail-10"
+    },
+    {
+      "case": "worker-00112",
+      "detail": {
+        "kind": "raw-byte",
+        "left": "1.51815795898438,\"finishTimeRaw\":81.46907043457031,\"gutsOrder\":3,\"hpEmptyOnRace\"",
+        "offset": 1441,
+        "right": "1.51815795898438,\"finishTimeRaw\":81.4690933227539,\"gutsOrder\":3,\"hpEmptyOnRace\":"
+      },
+      "mode": "binary",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-11"
+    },
+    {
+      "case": "worker-00116",
+      "detail": {
+        "kind": "json",
+        "left": "0.038197111338377",
+        "path": "$.results[5].startDelayTime",
+        "right": "0.0381971076130867"
+      },
+      "mode": "binary",
+      "seed": 1,
+      "seed_index": 1,
+      "setup": "retail-13"
+    },
+    {
+      "case": "worker-00120",
+      "detail": {
+        "field": "lane",
+        "frame": 1157,
+        "kind": "frame",
+        "left": "000000c095d0933f",
+        "right": "000000a095d0933f",
+        "runner": 3
+      },
+      "mode": "binary",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-16"
+    },
+    {
+      "case": "worker-00124",
+      "detail": {
+        "kind": "raw-byte",
+        "left": "9.8218765258789,\"finishTimeRaw\":109.76770782470703,\"gutsOrder\":6,\"hpEmptyOnRace\"",
+        "offset": 1327,
+        "right": "9.8218765258789,\"finishTimeRaw\":109.76771545410156,\"gutsOrder\":6,\"hpEmptyOnRace\""
+      },
+      "mode": "binary",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-18"
+    },
+    {
+      "case": "worker-00128",
+      "detail": {
+        "kind": "raw-byte",
+        "left": "rsion\":6,\"finishFrames\":[{\"pos\":2398.988037109375,\"speed\":22.864856719970703,\"t\"",
+        "offset": 973,
+        "right": "rsion\":6,\"finishFrames\":[{\"pos\":2398.988525390625,\"speed\":22.864856719970703,\"t\""
+      },
+      "mode": "binary",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-20"
+    }
+  ],
+  "replies": 275,
+  "stage": "worker"
+}

@@ -1,0 +1,132 @@
+{
+  "baseline_drift": 0,
+  "candidate": "C:\\Users\\Pure Fox\\Documents\\GitHub\\GlobalSim-cpu-opt\\bench\\parity\\build\\candidate\\target\\release\\compact_ref.exe",
+  "cases": 56,
+  "elapsed_seconds": 0.757,
+  "failed_cases": 10,
+  "failures": [
+    {
+      "case": "compact-00473",
+      "detail": {
+        "kind": "json",
+        "left": "61.78233337402344",
+        "path": "$.finishTimeRaw",
+        "right": "61.782352447509766"
+      },
+      "seed": -987654321,
+      "setup": "retail-05",
+      "variant": "compact"
+    },
+    {
+      "case": "compact-00474",
+      "detail": {
+        "kind": "json",
+        "left": "65.82701873779297",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "65.82704162597656"
+      },
+      "seed": 2147483647,
+      "setup": "retail-06",
+      "variant": "compact"
+    },
+    {
+      "case": "compact-00474",
+      "detail": {
+        "kind": "json",
+        "left": "65.82701873779297",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "65.82704162597656"
+      },
+      "seed": -2147483648,
+      "setup": "retail-06",
+      "variant": "compact"
+    },
+    {
+      "case": "compact-00474",
+      "detail": {
+        "kind": "json",
+        "left": "65.68582153320312",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "65.68585205078125"
+      },
+      "seed": 100003,
+      "setup": "retail-06",
+      "variant": "compact"
+    },
+    {
+      "case": "compact-00474",
+      "detail": {
+        "kind": "json",
+        "left": "65.55880737304688",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "65.55879211425781"
+      },
+      "seed": -1181072074,
+      "setup": "retail-06",
+      "variant": "compact"
+    },
+    {
+      "case": "compact-00477",
+      "detail": {
+        "kind": "json",
+        "left": "71.04236602783203",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "71.04235076904297"
+      },
+      "seed": 1,
+      "setup": "retail-08",
+      "variant": "compact"
+    },
+    {
+      "case": "compact-00477",
+      "detail": {
+        "kind": "json",
+        "left": "71.04236602783203",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "71.04235076904297"
+      },
+      "seed": -1,
+      "setup": "retail-08",
+      "variant": "compact"
+    },
+    {
+      "case": "compact-00478",
+      "detail": {
+        "kind": "json",
+        "left": "71.04236602783203",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "71.04235076904297"
+      },
+      "seed": 1,
+      "setup": "retail-08",
+      "variant": "field"
+    },
+    {
+      "case": "compact-00478",
+      "detail": {
+        "kind": "json",
+        "left": "71.04236602783203",
+        "path": "$.bestRivalFinishTimeRaw",
+        "right": "71.04235076904297"
+      },
+      "seed": -1,
+      "setup": "retail-08",
+      "variant": "field"
+    },
+    {
+      "case": "compact-00479",
+      "detail": {
+        "kind": "json",
+        "left": "0.022806888446211815",
+        "path": "$.startDelayTime",
+        "right": "0.022806890308856964"
+      },
+      "seed": 123456789,
+      "setup": "retail-09",
+      "variant": "compact"
+    }
+  ],
+  "records": 556,
+  "stage": "compact",
+  "stored_records": 556
+}

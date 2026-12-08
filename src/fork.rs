@@ -936,9 +936,9 @@ fn fallback(variant: &VariantSpec, reason: String,
     variant_init: &mut dyn FnMut(&RaceSpec) -> Result<retail_initialization::Initialization, String>,
     inputs: &RunInputs) -> Result<VariantOutcome, String> {
     let spec = variant_spec(inputs.spec, &variant.skills);
-    let init = variant_init(&spec)?;
+    let mut init = variant_init(&spec)?;
     let mut roster = None;
-    let reply = run_race(&spec, inputs.conditions, Some(&init), inputs.retail_sections,
+    let reply = run_race(&spec, inputs.conditions, Some(&mut init), inputs.retail_sections,
         inputs.retail_runtime, inputs.paired_streams, inputs.world_geometry.clone(), false,
         inputs.retain_all_frames, inputs.capture_frames, inputs.reduced_reply, None, &mut roster)?;
     Ok(VariantOutcome {

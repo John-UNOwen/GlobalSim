@@ -93,10 +93,26 @@ impl RetailRandom {
 /// put when another skill or another runner's skills are added or removed. The
 /// tag must not contain anything that varies with the rest of the request.
 pub fn substream(seed: i32, runner: usize, tag: &str) -> RetailRandom {
-    let mut hash = 0xcbf29ce484222325u64 ^ (seed as u32 as u64);
-    hash = hash.wrapping_mul(0x100000001b3) ^ runner as u64;
-    for byte in tag.bytes() { hash = (hash ^ byte as u64).wrapping_mul(0x100000001b3); }
-    // Avalanche, so a one-character tag change moves every bit.
+    substream_fmt(seed, runner, format_args!("{tag}"))
+}
+
+/// `substream` for a tag built from parts: formatting writes straight into the
+/// hash, so a per-seed substream costs no tag string. The hashed bytes are the
+/// same ones `format!` would produce.
+pub fn substream_fmt(seed: i32, runner: usize, tag: std::fmt::Arguments<'_>) -> RetailRandom {
+    struct TagHash(u64);
+    impl std::fmt::Write for TagHash {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            for byte in text.bytes() {
+                self.0 = (self.0 ^ byte as u64).wrapping_mul(0x100000001b3);
+            }
+            Ok(())
+        }
+    }
+    let mut state = TagHash((0xcbf29ce484222325u64 ^ (seed as u32 as u64))
+        .wrapping_mul(0x100000001b3) ^ runner as u64);
+    let _ = std::fmt::Write::write_fmt(&mut state, tag);
+    let mut hash = state.0;
     hash ^= hash >> 33;
     hash = hash.wrapping_mul(0xff51afd7ed558ccd);
     hash ^= hash >> 33;

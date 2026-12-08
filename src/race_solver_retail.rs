@@ -137,6 +137,7 @@ mod tests {
                     prerequisite_satisfied: false,
                     cooldown: x.get_f64("cooldown").unwrap(),
                     cooldown_key: id,
+                    cooldown_id: 0,
                     windows: vec![trigger],
                     cooldown_cache: Default::default(),
                     effects: vec![SkillEffect {
@@ -534,7 +535,7 @@ impl AccelerationCache {
 }
 
 pub(crate) struct RetailRuntimeState {
-    pub skill_cooldowns: BTreeMap<String, Timer>,
+    pub skill_cooldowns: BTreeMap<u32, Timer>,
     pub config: Rc<RetailRuntimeConfig>,
     pub rushing: RushingState,
     pub downhill: DownhillState,
@@ -654,24 +655,28 @@ impl RaceSolver {
         let crossing = std::mem::take(&mut r.duel_goal_crossing_snapshot);
         r.duel_preupdate_finished = position >= self.course.distance as f32 && !crossing;
         r.duel_preupdate_final_straight = straight || crossing;
+        if self.duel_proximity.len() != rows.len() {
+            self.duel_proximity.clear();
+            self.duel_proximity.resize(rows.len(), DUEL_ABSENT);
+        }
         // With no runner on the final straight, every pair below is removed.
         if !straight && !any_straight {
-            self.duel_proximity.retain(|&j, _| j >= rows.len());
+            self.duel_proximity.fill(DUEL_ABSENT);
             return;
         }
         let config = &self.retail.as_ref().unwrap().config;
         // Keep surviving entries in place; each timer depends only on its own
         // preceding value and this immutable pre-movement snapshot.
         for (j, &(other_pos, other_lane, other_straight)) in rows.iter().enumerate() {
+            let slot = &mut self.duel_proximity[j];
             if j != index
                 && (other_pos - position).abs() <= config.duel_distance
                 && (other_lane - lane).abs() <= config.duel_lane
                 && (straight || other_straight) {
-                self.duel_proximity.entry(j)
-                    .and_modify(|v| *v = (*v as f32 + dt) as f64)
-                    .or_insert(0.);
+                // A new pair starts at zero; existing pairs advance by dt.
+                *slot = if *slot < 0. { 0. } else { ((*slot as f32) + dt) as f64 };
             } else {
-                self.duel_proximity.remove(&j);
+                *slot = DUEL_ABSENT;
             }
         }
     }

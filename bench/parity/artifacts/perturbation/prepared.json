@@ -1,0 +1,159 @@
+{
+  "baseline": "C:\\Users\\Pure Fox\\Documents\\GitHub\\GlobalSim-cpu-opt\\bench\\parity\\build\\baseline\\target\\release\\prepared_ref.exe",
+  "candidate": "C:\\Users\\Pure Fox\\Documents\\GitHub\\GlobalSim-cpu-opt\\bench\\parity\\build\\candidate\\target\\release\\prepared_ref.exe",
+  "cases": 76,
+  "elapsed_seconds": 2.401,
+  "failed_cases": 10,
+  "failures": [
+    {
+      "case": "prepared-00396",
+      "detail": {
+        "field": "lane",
+        "frame": 406,
+        "kind": "frame",
+        "left": "0000004025e6683f",
+        "right": "0000002025e6683f",
+        "runner": 0
+      },
+      "mode": "binary",
+      "path": "run",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-00"
+    },
+    {
+      "case": "prepared-00397",
+      "detail": {
+        "field": "lane",
+        "frame": 406,
+        "kind": "frame",
+        "left": "0000004025e6683f",
+        "right": "0000002025e6683f",
+        "runner": 0
+      },
+      "mode": "binary",
+      "path": "run_reduced",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-00"
+    },
+    {
+      "case": "prepared-00399",
+      "detail": {
+        "kind": "json",
+        "left": "0.0030394294299185276",
+        "path": "$.frames[406].horses[0].lane",
+        "right": "0.003039429197087884"
+      },
+      "mode": "json",
+      "path": "run_reduced",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-00"
+    },
+    {
+      "case": "prepared-00398",
+      "detail": {
+        "kind": "json",
+        "left": "0.0030394294299185276",
+        "path": "$.frames[406].horses[0].lane",
+        "right": "0.003039429197087884"
+      },
+      "mode": "json",
+      "path": "run",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-00"
+    },
+    {
+      "case": "prepared-00401",
+      "detail": {
+        "kind": "raw-byte",
+        "left": "StartCount\":0,\"startDelayTime\":0.038197111338377,\"wizOrder\":1},{\"actualLastSpurt",
+        "offset": 1175,
+        "right": "StartCount\":0,\"startDelayTime\":0.0381971076130867,\"wizOrder\":1},{\"actualLastSpur"
+      },
+      "mode": "binary",
+      "path": "run_reduced",
+      "seed": 1,
+      "seed_index": 1,
+      "setup": "retail-02"
+    },
+    {
+      "case": "prepared-00400",
+      "detail": {
+        "kind": "raw-byte",
+        "left": "StartCount\":0,\"startDelayTime\":0.038197111338377,\"wizOrder\":1},{\"actualLastSpurt",
+        "offset": 1463,
+        "right": "StartCount\":0,\"startDelayTime\":0.0381971076130867,\"wizOrder\":1},{\"actualLastSpur"
+      },
+      "mode": "binary",
+      "path": "run",
+      "seed": 1,
+      "seed_index": 1,
+      "setup": "retail-02"
+    },
+    {
+      "case": "prepared-00402",
+      "detail": {
+        "field": "lane",
+        "frame": 502,
+        "kind": "frame",
+        "left": "000000c0dfda753f",
+        "right": "000000e0dfda753f",
+        "runner": 2
+      },
+      "mode": "binary",
+      "path": "run",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-04"
+    },
+    {
+      "case": "prepared-00403",
+      "detail": {
+        "field": "lane",
+        "frame": 502,
+        "kind": "frame",
+        "left": "000000c0dfda753f",
+        "right": "000000e0dfda753f",
+        "runner": 2
+      },
+      "mode": "binary",
+      "path": "run_reduced",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-04"
+    },
+    {
+      "case": "prepared-00404",
+      "detail": {
+        "kind": "json",
+        "left": "935.7713012695312",
+        "path": "$.results[0].actualLastSpurtStartDistance",
+        "right": "935.7714233398438"
+      },
+      "mode": "binary",
+      "path": "run",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-06"
+    },
+    {
+      "case": "prepared-00405",
+      "detail": {
+        "kind": "json",
+        "left": "935.7713012695312",
+        "path": "$.results[0].actualLastSpurtStartDistance",
+        "right": "935.7714233398438"
+      },
+      "mode": "binary",
+      "path": "run_reduced",
+      "seed": 0,
+      "seed_index": 0,
+      "setup": "retail-06"
+    }
+  ],
+  "records": 348,
+  "stage": "prepared"
+}
