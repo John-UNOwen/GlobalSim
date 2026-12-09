@@ -15,6 +15,7 @@ param(
   [string]$Baseline = '',
   [string]$AppRepo = '',
   [string]$BaselineAppRef = '',
+  [string]$WasmPkg = '',
   [string]$Python = 'C:\Python314\python',
   [int]$Jobs = 8,
   [string]$Stage = 'all',
@@ -244,9 +245,11 @@ foreach ($step in $stages) {
     'wasm' {
       if ($NoWasm) { Add-Result 'wasm' $true 'skipped (-NoWasm)'; break }
       if (-not $candidateExe) { $candidateExe = Join-Path $Candidate 'target\release\race_engine_rs_v2.exe' }
-      $exit = Invoke-Stage 'wasm compact parity' $Python @((Join-Path $parity 'compare_compact_wasm.py'),
+      $wasmArgs = @((Join-Path $parity 'compare_compact_wasm.py'),
         '--app-repo', $AppRepo, '--engine', $Candidate, '--jobs', 1,
         '--out', (Join-Path $reportDir 'wasm.json'))
+      if ($WasmPkg) { $wasmArgs += @('--pkg', $WasmPkg) }
+      $exit = Invoke-Stage 'wasm compact parity' $Python $wasmArgs
       if (Test-Path (Join-Path $reportDir 'wasm.json')) {
         $report = Get-Content -LiteralPath (Join-Path $reportDir 'wasm.json') -Raw | ConvertFrom-Json
         Add-Result 'wasm' ($exit -eq 0) ("{0} cases, {1} records, {2} failed" -f $report.cases, $report.records, $report.failed_cases)

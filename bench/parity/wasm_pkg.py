@@ -35,6 +35,15 @@ def engine_fingerprint(engine):
     return ';'.join(parts)
 
 
+def prebuilt(path):
+    """Validate and return a pkg directory built elsewhere, such as a PGO pkg."""
+    pkg = os.path.abspath(path)
+    for name in ('globalsim_wasm.js', 'globalsim_wasm_bg.wasm'):
+        if not os.path.isfile(os.path.join(pkg, name)):
+            raise RuntimeError('prebuilt pkg missing %s' % os.path.join(pkg, name))
+    return pkg
+
+
 def build(app_repo, engine, label='candidate', force=False):
     engine = os.path.abspath(engine)
     target = os.path.join(BUILD, label)

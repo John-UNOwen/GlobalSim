@@ -35,6 +35,7 @@ def main():
     parser.add_argument('--filter', default=None)
     parser.add_argument('--max-cases', type=int, default=0)
     parser.add_argument('--rebuild', action='store_true')
+    parser.add_argument('--pkg', default=None, help='use an already built pkg directory')
     parser.add_argument('--out', default=None)
     parser.add_argument('--jobs', type=int, default=1)
     args = parser.parse_args()
@@ -70,7 +71,8 @@ def main():
         print('no usable compact cases', file=sys.stderr)
         return 2
 
-    pkg = wasm_pkg.build(args.app_repo, args.engine, label='candidate', force=args.rebuild)
+    pkg = wasm_pkg.prebuilt(args.pkg) if args.pkg else wasm_pkg.build(args.app_repo, args.engine,
+                                                                    label='candidate', force=args.rebuild)
     work = tempfile.mkdtemp(prefix='wasm-compact-')
     request_paths = {}
     jobs = []
