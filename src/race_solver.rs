@@ -698,6 +698,7 @@ pub struct RaceSolver {
     base_accel: [f64; 6],
 
 
+    pub(crate) tracked_band_rank: Cell<usize>,
     pub order_band_in_200: Cell<Option<f64>>,
     pub order_band_in_400: Cell<Option<f64>>,
     pub order_band_in_500: Cell<Option<f64>>,
@@ -989,6 +990,7 @@ impl RaceSolver {
             base_accel: [0.0; 6],
 
 
+            tracked_band_rank: Cell::new(usize::MAX),
             order_band_in_200: Cell::new(None),
             order_band_in_400: Cell::new(None),
             order_band_in_500: Cell::new(None),
@@ -3725,6 +3727,7 @@ impl RaceSolver {
             temptation_count: self.temptation_count,
             section_modifier: self.section_modifier.clone(),
             base_accel: self.base_accel,
+            tracked_band_rank: self.tracked_band_rank.clone(),
             order_band_in_200: self.order_band_in_200.clone(),
             order_band_in_400: self.order_band_in_400.clone(),
             order_band_in_500: self.order_band_in_500.clone(),

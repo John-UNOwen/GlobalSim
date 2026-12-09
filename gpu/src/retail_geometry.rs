@@ -76,7 +76,7 @@ pub fn flatten_course(geometry: &CourseGeometry) -> FlatCourse {
         distance: geometry.distance,
         distance_to_world: geometry.distance_to_world,
         initial_lane_max: geometry.initial_lane_max,
-        rotation_fix: geometry.rotation_fix,
+        rotation_fix: geometry.rotation_fix.value(),
         overrun_present: geometry.overrun.is_some(),
         overrun_distance: geometry.overrun.as_ref().map_or(0., |a| a.distance),
         seg_x: Vec::with_capacity(2 * NSEG),

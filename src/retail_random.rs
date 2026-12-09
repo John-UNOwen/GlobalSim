@@ -21,6 +21,18 @@ impl RandomSource for RetailRandom {
     fn real(&mut self, lower: f32, upper: f32) -> f32 { RetailRandom::real(self, lower, upper) }
 }
 
+// Most state-machine updates do not draw. Borrow the shared stream only
+// when a draw is requested, keeping the original execution order.
+impl RandomSource for &std::cell::RefCell<RetailRandom> {
+    fn integer(&mut self, lower: i32, upper: i32) -> i32 {
+        self.borrow_mut().integer(lower, upper)
+    }
+
+    fn real(&mut self, lower: f32, upper: f32) -> f32 {
+        self.borrow_mut().real(lower, upper)
+    }
+}
+
 impl RetailRandom {
     pub fn new(seed: i32) -> Self {
         let mut state=[0;56];

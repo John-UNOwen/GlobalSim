@@ -1,3 +1,6 @@
 /target/
 /results*.jsonl
 __pycache__/
+
+# Generated PGO training corpus, roughly 75 MB. Regenerate with bench/pgo/gen_training.py.
+/bench/pgo/work/

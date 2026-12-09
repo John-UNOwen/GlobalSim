@@ -157,7 +157,6 @@ pub struct Context {
     pub wisdom: f32,
     pub strategy: usize,
     pub rushing: bool,
-    pub rushing_mode: i32,
     pub phase: i32,
     pub rank: usize,
     pub pacemaker_rank: usize,
@@ -242,22 +241,50 @@ impl State {
         }
     }
 
-    pub fn update(&mut self, c: Context, dt: f32, p: &Parameters, rng: &mut impl RandomSource) {
-        if c.rushing != self.rushing {
-            self.rushing = c.rushing;
+    /// Advance the local clocks before the caller reads the live peer state.
+    /// A check can be skipped whenever the runner has no active effect and
+    /// cannot enter one on this tick.
+    pub fn prepare_check(
+        &mut self, position: f32, distance: f32, strategy: usize,
+        rushing: bool, rushing_mode: i32, dt: f32, p: &Parameters,
+    ) -> bool {
+        if rushing != self.rushing {
+            self.rushing = rushing;
             self.clear();
             self.cooldown = 0.;
             self.interval = 0.;
         }
         self.style = if self.rushing {
-            match c.rushing_mode {
+            match rushing_mode {
                 1 => 3,
                 2 => 2,
                 _ => 1,
             }
         } else {
-            base_style(c.strategy)
+            base_style(strategy)
         };
+        if self.mode.is_some() {
+            return true;
+        }
+        let section = (distance / 24.).floor();
+        if !(section * (p.start_section - 1.) <= position && position < section * p.end_section) {
+            return false;
+        }
+        // Deliberately sequential: the second clock cannot tick until the
+        // first has crossed zero. Negative crossing residue is retained.
+        for timer in [&mut self.cooldown, &mut self.interval] {
+            if *timer > 0. {
+                *timer -= dt;
+                if *timer > 0. {
+                    return false;
+                }
+            }
+        }
+        self.interval = p.interval;
+        true
+    }
+
+    pub fn check(&mut self, c: Context, p: &Parameters, rng: &mut impl RandomSource) {
         let (low, mut high) = p.thresholds(self.style, c.distance);
         let runaway = usize::from(c.strategy == 5);
         let speed_end = if runaway == 1 {
@@ -291,22 +318,6 @@ impl State {
             }
             return;
         }
-        let section = (c.distance / 24.).floor();
-        if !(section * (p.start_section - 1.) <= c.position && c.position < section * p.end_section)
-        {
-            return;
-        }
-        // Deliberately sequential: the second clock cannot tick until the
-        // first has crossed zero. Negative crossing residue is retained.
-        for timer in [&mut self.cooldown, &mut self.interval] {
-            if *timer > 0. {
-                *timer -= dt;
-                if *timer > 0. {
-                    return;
-                }
-            }
-        }
-        self.interval = p.interval;
         let mode = match self.choose(c, low, high) {
             Some(m) => m,
             None => return,
@@ -331,7 +342,7 @@ impl State {
         }
         self.mode = Some(mode);
         self.effect_start = c.position;
-        self.effect_end = c.position + section * p.continue_sections[runaway];
+        self.effect_end = c.position + (c.distance / 24.).floor() * p.continue_sections[runaway];
         if mode == Mode::PaceUp || mode == Mode::PaceDown {
             if mode == Mode::PaceDown && c.phase == 1 {
                 high = low + (high - low) * p.middle_gap_coefficient.clamp(0., 1.);
@@ -344,6 +355,13 @@ impl State {
             runaway
         };
         self.coefficient = p.coefficients[index][alternate];
+    }
+
+    #[cfg(test)]
+    pub fn update(&mut self, c: Context, rushing_mode: i32, dt: f32, p: &Parameters, rng: &mut impl RandomSource) {
+        if self.prepare_check(c.position, c.distance, c.strategy, c.rushing, rushing_mode, dt, p) {
+            self.check(c, p, rng);
+        }
     }
 }
 
@@ -400,14 +418,14 @@ mod tests {
         assert_eq!(p.thresholds(2, 2500.), (3., 11.));
         let context = Context {
             distance: 2500., position: 725., wisdom: 680., strategy: 2,
-            rushing: false, rushing_mode: 0, phase: 1, rank: 9,
+            rushing: false, phase: 1, rank: 9,
             pacemaker_rank: 1, pacemaker_style: 2, pacemaker_gap: 11.,
             pacemaker_is_self: false, later_style_ahead: false,
             ordinary_nige_count: 0, behind_gap: Some(0.5), has_speed_skill: false,
         };
         let mut rng = RetailRandom::new(0);
         let mut state = State::default();
-        state.update(context, 0.0666, &p, &mut rng);
+        state.update(context, 0, 0.0666, &p, &mut rng);
         assert_eq!(state.mode, None);
         assert_eq!(rng.draw_count, 0);
 
@@ -416,7 +434,7 @@ mod tests {
         let mut state = State::default();
         state.update(Context {
             pacemaker_gap: f32::from_bits(11_f32.to_bits() + 1), ..context
-        }, 0.0666, &p, &mut rng);
+        }, 0, 0.0666, &p, &mut rng);
         assert_eq!(state.mode, None);
         assert_eq!(rng.draw_count, 1);
     }
@@ -443,7 +461,6 @@ mod tests {
                     wisdom: n("wisdom"),
                     strategy: n("strategy") as usize,
                     rushing: b("rushing"),
-                    rushing_mode: n("rushing_mode") as i32,
                     phase: n("phase") as i32,
                     rank: n("rank") as usize,
                     pacemaker_rank: n("pacemaker_rank") as usize,
@@ -455,7 +472,7 @@ mod tests {
                     behind_gap: v.get("behind_gap").unwrap().as_f64().map(|x| x as f32),
                     has_speed_skill: b("has_speed_skill"),
                 };
-                state.update(c, dt, &p, &mut rng);
+                state.update(c, n("rushing_mode") as i32, dt, &p, &mut rng);
                 let floats = [
                     state.cooldown,
                     state.interval,

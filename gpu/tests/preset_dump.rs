@@ -912,7 +912,7 @@ fn dump_preset_windows_and_engine_triggers() {
         if runner != 0 {
             continue;
         }
-        for trigger in &row.triggers {
+        for trigger in row.triggers.iter() {
             let windows = match &trigger.windows {
                 retail_initialization::Windows::Distances(list) => list
                     .iter()

@@ -150,8 +150,16 @@ For profile-guided compilation of the worker and prepared library:
 
 ```powershell
 rustup component add llvm-tools-preview
-python tools/build_pgo.py --inputs path/to/profile-races.jsonl --features fast-alloc --train-binary --train-native --output target/pgo/race_engine_rs_v2.exe --library-output target/pgo/globalsim.dll --benchmark-output target/pgo/benchmark_prepared.exe
+C:\Python314\python bench/pgo/gen_training.py
+C:\Python314\python tools/build_pgo.py --inputs bench/pgo/work/training.jsonl --features fast-alloc --train-binary --train-native --output target/pgo/race_engine_rs_v2.exe --library-output target/pgo/globalsim.dll --benchmark-output target/pgo/benchmark_prepared.exe
 ```
+
+`bench/pgo/gen_training.py` writes the mixed corpus: 9, 12 and 18 runner fields,
+every course distance from 1000 m to 3600 m, both surfaces, the app mob presets
+and six CM conditions, plus a held-out split and eight benchmark cases. See
+[bench/pgo/README.md](../bench/pgo/README.md) for the parity gate and the
+interleaved timing command. Retrain after a material engine change, a Rust or
+LLVM upgrade, or a change to the generator, the course table or the skill table.
 
 Use representative courses, rosters, skills and frame settings. Repeat `--inputs`
 to combine files. Training guides compiler code generation; it does not change

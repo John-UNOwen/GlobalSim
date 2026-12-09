@@ -213,7 +213,14 @@ impl RaceField {
             if let Some(geometry) = &r.config.geometry {
                 r.lane_max = geometry.lane_max_at(position);
             }
-            let context = s.retail_lane_context();
+            let r = s.retail.as_ref().unwrap();
+            let context = retail_lane::CollectContext {
+                owner: roster[i].point,
+                phase: s.phase,
+                max_lane: r.lane_max,
+                vision: s.visible_distance() as f32,
+                empty_in_move: r.config.empty_in_move,
+            };
             let r = s.retail.as_mut().unwrap();
             r.lane.collect_roster(&context, roster, i, r.config.lane,
                 before_sorted.then_some((&before_order[..], &before_slot[..])));

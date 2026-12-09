@@ -422,6 +422,9 @@ struct PreparedRoster {
     skill_counts: Rc<BTreeMap<String, i32>>,
     chara_ids: Rc<BTreeSet<i64>>,
     team_stats: Vec<[f64; 5]>,
+    starts: Vec<(f64, f64)>,
+    unique_ids: Vec<Rc<BTreeSet<String>>>,
+    runtime_config: Option<Rc<race_solver::RetailRuntimeConfig>>,
     /// Per runner, skill data that does not depend on the seed.
     skill_data: Vec<race_solver_builder::SkillDataCache>,
 }
@@ -468,9 +471,23 @@ impl PreparedRoster {
         for (i, horse) in spec.horses.iter().enumerate() {
             if horse.team_id != 0 { team_stats[i] = team_totals[&horse.team_id]; }
         }
-        Ok(Self { retail_runtime, styles, style_counts, favorite_style,
+        let course = course_data::get_course(spec.course_id);
+        // Gate IDs still drive post-number skills. Lateral starts use dense gate
+        // rank, matching captured partial-field lineups and each track's gate layout.
+        let mut gate_order: Vec<usize> = (0..spec.horses.len()).collect();
+        gate_order.sort_by_key(|&i| spec.horses[i].gate_index);
+        let mut starts = vec![(0.0, 0.0); spec.horses.len()];
+        for (rank, &i) in gate_order.iter().enumerate() {
+            starts[i] = if spec.experimental_grid { starting_coordinates(rank, true) }
+                else if retail_runtime { (0., starting_grid::retail_starting_lane(rank, course.race_track_id, spec.horses.len())) }
+                else { (0., starting_grid::starting_lane(rank, course.race_track_id, spec.horses.len())) };
+            if retail_runtime { starts[i] = (starts[i].0 as f32 as f64, starts[i].1 as f32 as f64); }
+        }
+        let unique_ids = spec.horses.iter().map(|horse| Rc::new(horse.skills.iter()
+            .filter(|(_, _, unique)| *unique).map(|(id, _, _)| id.clone()).collect())).collect();
+        Ok(Self { retail_runtime, styles, style_counts, favorite_style, starts, unique_ids,
             skill_counts: Rc::new(skill_counts), chara_ids: Rc::new(chara_ids), team_stats,
-            skill_data: (0..spec.horses.len()).map(|_| Default::default()).collect() })
+            skill_data: (0..spec.horses.len()).map(|_| Default::default()).collect(), runtime_config: None })
     }
 }
 
@@ -480,9 +497,12 @@ mod prepared_roster_tests {
 
     #[test]
     fn roster_preparation_preserves_counts_exclusions_and_ordered_team_sums() {
+        course_data::init_courses(load_course_table(COURSE_DATA_JSON).unwrap());
         let input = json::parse(include_str!("../examples/race.jsonl")).unwrap();
         let mut spec = parse_race_spec(&input).unwrap();
+        let count = spec.horses.len();
         for (i, horse) in spec.horses.iter_mut().enumerate() {
+            horse.gate_index = (count - i) as i32;
             horse.strategy_str = match i { 0 | 3 => "Nige", 1 => "Oonige", 2 => "Sashi", 4 => "Senkou", _ => "Oikomi" }.into();
             horse.team_id = match i { 0 | 2 | 4 => 7, 3 => 9, _ => 0 };
             horse.chara_id = (i % 3) as i64;
@@ -491,7 +511,7 @@ mod prepared_roster_tests {
             horse.speed = 1201.0 + 81.0 * i as f64;
             horse.power = 599.25 + 301.0 * i as f64;
             horse.skills = match i {
-                0 => vec![("a".into(), 1, false), ("a".into(), 3, false), ("b".into(), 1, false)],
+                0 => vec![("a".into(), 1, true), ("a".into(), 3, false), ("b".into(), 1, false)],
                 1 => vec![("a".into(), 1, false)],
                 2 => vec![("a".into(), 1, false), ("b".into(), 1, false)],
                 3 => vec![("b".into(), 1, false)],
@@ -532,6 +552,14 @@ mod prepared_roster_tests {
                     }
                 }
                 assert_eq!(roster.team_stats[i].map(f64::to_bits), expected.map(f64::to_bits));
+                let rank = count - i - 1;
+                let track = course_data::get_course(spec.course_id).race_track_id;
+                let lane = if retail { starting_grid::retail_starting_lane(rank, track, count) as f32 as f64 }
+                    else { starting_grid::starting_lane(rank, track, count) };
+                assert_eq!(roster.starts[i], (0.0, lane));
+                let expected: BTreeSet<_> = horse.skills.iter().filter(|(_, _, unique)| *unique)
+                    .map(|(id, _, _)| id.clone()).collect();
+                assert_eq!(*roster.unique_ids[i], expected);
             }
         }
         spec.horses[0].popularity = 1;
@@ -646,20 +674,13 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
     // roster (most horses share most of their skills).
     let mut skill_usable: BTreeMap<String, bool> = BTreeMap::new();
 
-    // Gate IDs still drive post-number skills. Lateral starts use dense gate
-    // rank, matching captured partial-field lineups and each track's gate layout.
-    let mut gate_order: Vec<usize> = (0..spec.horses.len()).collect();
-    gate_order.sort_by_key(|&i| spec.horses[i].gate_index);
-    let mut starts = vec![(0.0, 0.0); spec.horses.len()];
-    for (rank, &i) in gate_order.iter().enumerate() {
-        starts[i] = if spec.experimental_grid { starting_coordinates(rank, true) }
-            else if retail_runtime {(0.,starting_grid::retail_starting_lane(rank,course.race_track_id,spec.horses.len()))}
-            else { (0.0, starting_grid::starting_lane(rank, course.race_track_id, spec.horses.len())) };
-        if retail_runtime {starts[i]=(starts[i].0 as f32 as f64,starts[i].1 as f32 as f64);}
-    }
     let mut solvers = Vec::with_capacity(spec.horses.len());
     for (i, h) in spec.horses.iter().enumerate() {
         let mut builder = new_builder(conditions, spec.seed, i, spec, h, retail_runtime, prepared_roster)?;
+        let roster = prepared_roster.as_ref().unwrap();
+        let start = roster.starts[i];
+        // skillId as sent on the wire -> whether the input flagged it isUnique.
+        let unique_ids = roster.unique_ids[i].clone();
         builder.retail_initialization=retail.as_ref().map(|init|init.horses[i].clone());
         if let Some(row)=&mut builder.retail_initialization {row.runtime_phase=retail_runtime;}
         for (skill_id, level, _is_unique) in &h.skills {
@@ -668,13 +689,6 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
         if i == spec.player_horse_index {
             for (skill_id, level, order) in &spec.ghosts { builder.add_ghost(skill_id, *level, *order); }
         }
-        // skillId (as sent on the wire, e.g. "100011") -> whether the input
-        // spec flagged it isUnique. Consulted by the activate hook below;
-        // matches race_runner.py's per-horse `unique_ids` set.
-        let unique_ids: BTreeSet<String> = h.skills.iter()
-            .filter(|(_, _, is_unique)| *is_unique)
-            .map(|(id, _, _)| id.clone())
-            .collect();
 
         let horse_index = i;
         let events = skill_events.clone();
@@ -796,9 +810,9 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
         solver.record_detail_events = !reduced_reply;
         // The null lane controller keeps this initial target throughout a
         // straight race, so both lane and target must use the actual gate.
-        solver.set_starting_lane(starts[i].1);
+        solver.set_starting_lane(start.1);
         if spec.experimental_grid {
-            solver.pos = starts[i].0;
+            solver.pos = start.0;
         }
 
         if spec.trace_conserve_power { solver.cp_clean.enable_trace(); }
@@ -823,14 +837,22 @@ fn run_race(spec: &RaceSpec, conditions: &'static BTreeMap<String, activation_co
             parameters.get("parameters").ok_or("Missing retail parameters")?,rush_seed)?;
         let runtime_config=if retail_runtime {
             let raw=courses.get(&spec.course_id.to_string()).ok_or("Missing retail course")?;
-            let event_geometry = match &world_geometry {
-                Some(g) => g.clone(),
-                None => bundled_geometry(spec.course_id, course.distance as f32)?,
+            let random = Rc::new(RefCell::new(init.rng.clone()));
+            let cached = prepared_roster.as_ref().and_then(|roster| roster.runtime_config.as_ref());
+            let config = if let Some(blueprint) = cached {
+                blueprint.with_random(random)
+            } else {
+                let event_geometry = match &world_geometry {
+                    Some(g) => g.clone(),
+                    None => bundled_geometry(spec.course_id, course.distance as f32)?,
+                };
+                let mut config = race_solver::RetailRuntimeConfig::new(parameters.get("parameters").unwrap(),
+                    random,world_geometry,
+                    course.first_move_lane_point>0. && raw.get("emptyInMove").and_then(Value::as_bool).unwrap_or(true))?;
+                Rc::get_mut(&mut config).unwrap().event_geometry = Some(event_geometry);
+                if let Some(roster) = prepared_roster.as_mut() { roster.runtime_config = Some(config.clone()); }
+                config
             };
-            let mut config = race_solver::RetailRuntimeConfig::new(parameters.get("parameters").unwrap(),
-                Rc::new(RefCell::new(init.rng.clone())),world_geometry,
-                course.first_move_lane_point>0. && raw.get("emptyInMove").and_then(Value::as_bool).unwrap_or(true))?;
-            Rc::get_mut(&mut config).unwrap().event_geometry = Some(event_geometry);
             Some(config)
         } else {None};
         // Paired-draws mode gives every runner its own stream, keyed by

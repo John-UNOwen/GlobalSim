@@ -964,39 +964,46 @@ impl RaceSolver {
             self.pos_keep_speed_coef = retail.pace.coefficient as f64;
             return;
         }
-        let (pacemaker_pos, pacemaker_style) = if pacemaker == index {
-            (self.pos, self.horse.strategy)
-        } else {
-            let other = field.solvers[pacemaker].borrow();
-            (other.pos, other.horse.strategy)
+        let due = {
+            let retail = self.retail.as_mut().unwrap();
+            retail.pace.prepare_check(
+                self.pos as f32, self.course.distance as f32, self.horse.strategy as usize,
+                self.is_kakari, retail.rushing.mode, dt, &retail.config.pace,
+            )
         };
+        if due {
+            let (pacemaker_pos, pacemaker_style) = if pacemaker == index {
+                (self.pos, self.horse.strategy)
+            } else {
+                let other = field.solvers[pacemaker].borrow();
+                (other.pos, other.horse.strategy)
+            };
+            let context = pace::Context {
+                distance: self.course.distance as f32,
+                position: self.pos as f32,
+                wisdom: self.horse.wisdom as f32,
+                strategy: self.horse.strategy as usize,
+                rushing: self.is_kakari,
+                phase: self.phase,
+                rank: field.order_of(index),
+                pacemaker_rank: field.order_of(pacemaker),
+                pacemaker_style: pacemaker_style as usize,
+                pacemaker_gap: (pacemaker_pos - self.pos) as f32,
+                pacemaker_is_self: pacemaker == index,
+                later_style_ahead: field.later_style_ahead(index, self.horse.strategy),
+                ordinary_nige_count: field.ordinary_front_runner_count(),
+                behind_gap: field.distance_to_behind(index, self.pos).map(|x| x as f32),
+                has_speed_skill: self.pace_cancel_current_speed() > 0.
+                    || self.retail_target_modifiers.apply(0.) > 0.,
+            };
+            let retail = self.retail.as_mut().unwrap();
+            retail.pace.check(
+                context,
+                &retail.config.pace,
+                &mut retail.config.random.as_ref(),
+            );
+        }
         let retail = self.retail.as_ref().unwrap();
-        let context = pace::Context {
-            distance: self.course.distance as f32,
-            position: self.pos as f32,
-            wisdom: self.horse.wisdom as f32,
-            strategy: self.horse.strategy as usize,
-            rushing: self.is_kakari,
-            rushing_mode: retail.rushing.mode,
-            phase: self.phase,
-            rank: field.order_of(index),
-            pacemaker_rank: field.order_of(pacemaker),
-            pacemaker_style: pacemaker_style as usize,
-            pacemaker_gap: (pacemaker_pos - self.pos) as f32,
-            pacemaker_is_self: pacemaker == index,
-            later_style_ahead: field.later_style_ahead(index, self.horse.strategy),
-            ordinary_nige_count: field.ordinary_front_runner_count(),
-            behind_gap: field.distance_to_behind(index, self.pos).map(|x| x as f32),
-            has_speed_skill: self.pace_cancel_current_speed() > 0.
-                || self.retail_target_modifiers.apply(0.) > 0.,
-        };
-        let retail = self.retail.as_mut().unwrap();
-        retail.pace.update(
-            context,
-            dt,
-            &retail.config.pace,
-            &mut *retail.config.random.borrow_mut(),
-        );
         self.is_pace_down = retail.pace.mode == Some(pace::Mode::PaceDown);
         self.pos_keep_speed_coef = retail.pace.coefficient as f64;
         // v8 conserve power: accumulate time in position-keep sections, normal mode x6.7, pace-down x4.2,
@@ -1147,7 +1154,7 @@ impl RaceSolver {
         let transition = if finished { 0 } else { self.retail.as_mut().unwrap().rushing.step(
             self.pos as f32,
             dt,
-            &mut *config.random.borrow_mut(),
+            &mut config.random.as_ref(),
         ) };
         self.is_kakari = self.retail.as_ref().unwrap().rushing.active;
         self.rushing_mode = self.retail.as_ref().unwrap().rushing.mode as u8;
@@ -1178,7 +1185,7 @@ impl RaceSolver {
             &context,
             &others,
             config.lane,
-            &mut *config.random.borrow_mut(),
+            &mut config.random.as_ref(),
             sorted,
             ) as f64;
         }
@@ -1195,7 +1202,7 @@ impl RaceSolver {
             self.slope_per < 0.,
             self.horse.wisdom as f32,
             dt,
-            &mut *config.random.borrow_mut(),
+            &mut config.random.as_ref(),
             config.downhill,
         );
         self.is_downhill_mode = self.retail.as_ref().unwrap().downhill.active;

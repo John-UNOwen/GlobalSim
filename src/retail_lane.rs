@@ -81,6 +81,13 @@ pub struct TargetContext {
     pub pace_down: bool,
 }
 
+pub(crate) struct CollectContext {
+    pub owner: Row,
+    pub phase: i32,
+    pub max_lane: f32,
+    pub vision: f32,
+    pub empty_in_move: bool,
+}
 /// Roster indices must remain stable for the lifetime of this state, even
 /// after peers finish. `collect` runs before any runner moves; subsequent
 /// calls deliberately also accept the separately sampled live peer values.
@@ -106,13 +113,19 @@ impl TargetState {
         self.cached.clear();
         self.cached.extend_from_slice(others);
         self.sorted_owner = None;
-        self.collect_cached(c, p);
+        self.collect_cached(&CollectContext {
+            owner: c.owner.point,
+            phase: c.phase,
+            max_lane: c.max_lane,
+            vision: c.vision,
+            empty_in_move: c.empty_in_move,
+        }, p);
     }
 
     /// `sorted` optionally gives the roster ordered by position, with each
     /// runner's place in that order, for a scan limited to nearby runners.
     pub(crate) fn collect_roster(
-        &mut self, c: &TargetContext, roster: &[Horse], owner: usize, p: TargetParameters,
+        &mut self, c: &CollectContext, roster: &[Horse], owner: usize, p: TargetParameters,
         sorted: Option<(&[usize], &[usize])>,
     ) {
         self.cached.clear();
@@ -121,7 +134,7 @@ impl TargetState {
         self.sorted_owner = None;
         match sorted {
             Some((order, slot)) if roster.len() <= 128
-                && roster[owner].point.position.to_bits() == c.owner.point.position.to_bits() => {
+                && roster[owner].point.position.to_bits() == c.owner.position.to_bits() => {
                 self.collect_nearby(c, p, roster, owner, order, slot);
                 self.sorted_owner = Some(owner);
             }
@@ -141,9 +154,9 @@ impl TargetState {
     /// monotonic, so each direction stops at the first runner beyond every
     /// query's reach. Ties and overwrites keep the indexed scan's choices:
     /// the lowest-index nearest front runner and the last inner blocker.
-    fn collect_nearby(&mut self, c: &TargetContext, p: TargetParameters, roster: &[Horse],
+    fn collect_nearby(&mut self, c: &CollectContext, p: TargetParameters, roster: &[Horse],
         owner_index: usize, order: &[usize], slot: &[usize]) {
-        let owner = c.owner.point;
+        let owner = c.owner;
         let mut side = SideRoom {
             can_in: owner.lane > 0.0001,
             can_out: owner.lane < c.max_lane,
@@ -210,8 +223,8 @@ impl TargetState {
             && owner.lane >= p.force_in_threshold && inner_nearby;
     }
 
-    fn collect_cached(&mut self, c: &TargetContext, p: TargetParameters) {
-        let owner = c.owner.point;
+    fn collect_cached(&mut self, c: &CollectContext, p: TargetParameters) {
+        let owner = c.owner;
         let mut side = SideRoom {
             can_in: owner.lane > 0.0001,
             can_out: owner.lane < c.max_lane,
@@ -485,17 +498,18 @@ pub fn is_visible(gap: f32, lane_gap: f32, vision: f32) -> bool {
     if vision <= 0. || !(0. ..=vision).contains(&gap) {
         return false;
     }
-    // Store the distance ratio, then keep the width expression wide until
-    // its final float32 store. Intermediate float rounding can admit a
-    // runner just outside the cone and close an otherwise clear corridor.
-    // The width grows with the ratio, which is at most one here. Rows wider
-    // than the full-distance width cannot qualify; skip their division.
+    // Keep the width expression wide until its final float32 store: intermediate
+    // rounding can admit a runner just outside the cone. The width grows with the
+    // ratio, so the narrowest and widest cones bound every eligible lane gap.
+    let lane_gap = lane_gap.abs();
+    let narrowest = (0.1111111119389534_f32 as f64 * 0.5) as f32;
+    if lane_gap <= narrowest && gap.is_finite() { return true; }
     let widest = ((1_f64 * 0.6388888955116272_f32 as f64 + 0.1111111119389534_f32 as f64) * 0.5) as f32;
-    if lane_gap.abs() > widest { return false; }
+    if lane_gap > widest { return false; }
     let ratio = gap / vision;
     let width = ((ratio as f64 * 0.6388888955116272_f32 as f64
         + 0.1111111119389534_f32 as f64) * 0.5) as f32;
-    lane_gap.abs() <= width
+    lane_gap <= width
 }
 
 pub fn front_index(owner: Row, rows: &[Row], p: BlockParameters) -> Option<usize> {
@@ -914,9 +928,14 @@ pub fn resolve_overlaps_with_order(rows: &mut [Row], force_checks: &mut [bool], 
     assert_eq!(rows.len(), force_checks.len());
     order.clear();
     order.extend(0..rows.len());
-    comparison_sort(order, |&a, &b| {
-        (rows[a].lane as i32).cmp(&(rows[b].lane as i32))
-    });
+    // A stable comparison sort of a sorted roster is the identity for small
+    // rosters. Above sixteen entries the framework can permute equal keys, so
+    // only those rosters pay for the sort.
+    if rows.len() > 16 || !rows.is_sorted_by_key(|row| row.lane as i32) {
+        comparison_sort(order, |&a, &b| {
+            (rows[a].lane as i32).cmp(&(rows[b].lane as i32))
+        });
+    }
     if let Some(&first) = order.first() {
         force_checks[first] = false;
     }
@@ -936,6 +955,17 @@ pub fn resolve_overlaps_with_order(rows: &mut [Row], force_checks: &mut [bool], 
 mod tests {
     use super::*;
     use crate::json::Value;
+
+    #[test]
+    fn inner_visibility_cone_keeps_float_boundaries() {
+        let narrowest = 0.1111111119389534_f32 * 0.5;
+        let next = f32::from_bits(narrowest.to_bits() + 1);
+        assert!(is_visible(0., -narrowest, 20.));
+        assert!(!is_visible(0., next, 20.));
+        assert!(is_visible(1., next, 20.));
+        assert!(is_visible(1., narrowest, f32::INFINITY));
+        assert!(!is_visible(f32::INFINITY, narrowest, f32::INFINITY));
+    }
 
     #[test]
     fn passing_corridor_includes_rounded_lower_edge_and_excludes_next_float() {

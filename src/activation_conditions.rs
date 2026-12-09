@@ -435,6 +435,10 @@ fn continuous_band_check(cell: &std::cell::Cell<Option<f64>>, t: f64, in_band: b
 
 pub(crate) fn track_order_bands(s: &RaceSolver, rank: usize, thresholds: &[f64; 5]) {
     let t = s.accumulatetime.get();
+    if t < 5.0 || s.tracked_band_rank.get() == rank { return; }
+    // Each band records its first in-band time or permanently latches false.
+    // After that update, the same rank gives the same state on later ticks.
+    s.tracked_band_rank.set(rank);
     let rank = rank as f64;
     band_track(&s.order_band_in_200, t, rank <= thresholds[0]);
     band_track(&s.order_band_in_400, t, rank <= thresholds[1]);

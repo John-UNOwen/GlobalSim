@@ -84,6 +84,7 @@ fn quaternion_lerp(a: Quaternion, mut b: Quaternion, t: f32) -> Quaternion {
     }
     q
 }
+#[inline(never)]
 fn quaternion_multiply(a: Quaternion, b: Quaternion) -> Quaternion {
     let [ax, ay, az, aw] = a;
     let [bx, by, bz, bw] = b;
@@ -93,6 +94,58 @@ fn quaternion_multiply(a: Quaternion, b: Quaternion) -> Quaternion {
         ((aw * bz + az * bw) + ax * by) - ay * bx,
         ((aw * bw - ax * bx) - ay * by) - az * bz,
     ]
+}
+
+#[derive(Clone, Copy, Debug)]
+enum RotationKind {
+    Identity,
+    HalfTurnY,
+    General,
+}
+
+#[derive(Clone, Debug)]
+struct RotationFix {
+    value: Quaternion,
+    kind: RotationKind,
+}
+
+impl RotationFix {
+    /// The quaternion exactly as the capture stores it. The GPU course table
+    /// uploads these bits.
+    pub fn value(&self) -> [f32; 4] {
+        self.value
+    }
+
+    fn new(value: Quaternion) -> Self {
+        let kind = if value == [0., 0., 0., 1.] {
+            RotationKind::Identity
+        } else if value == [0., 1., 0., -4.371138828673793e-08] {
+            RotationKind::HalfTurnY
+        } else {
+            RotationKind::General
+        };
+        Self { value, kind }
+    }
+
+    fn apply(&self, q: Quaternion, bounded: bool) -> Quaternion {
+        if bounded {
+            let reduced = match self.kind {
+                RotationKind::Identity => q,
+                RotationKind::HalfTurnY => {
+                    let [x, y, z, w] = q;
+                    let c = self.value[3];
+                    [x * c - z, w + y * c, z * c + x, w * c - y]
+                }
+                RotationKind::General => return quaternion_multiply(q, self.value),
+            };
+            // Dropping zero terms preserves any nonzero result. Use the full
+            // multiplication for zero results to retain their original sign.
+            if reduced.iter().all(|&value| value != 0.) {
+                return reduced;
+            }
+        }
+        quaternion_multiply(q, self.value)
+    }
 }
 
 // Source samples are immutable. Compute their fixed subtraction and short-arc
@@ -108,18 +161,44 @@ struct AnimationSegment {
 }
 
 impl AnimationSegment {
-    fn interpolate(&self, t: f32, endpoint: bool) -> (f32, f32, Quaternion) {
-        let x = (self.x + self.x_delta * t as f64) as f32;
-        let z = (self.z + self.z_delta * t as f64) as f32;
+    fn coordinates(&self, t: f32) -> (f32, f32) {
+        ((self.x + self.x_delta * t as f64) as f32,
+         (self.z + self.z_delta * t as f64) as f32)
+    }
+
+    fn rotation_at(&self, t: f32, endpoint: bool) -> Quaternion {
         let mut q = self.rotation;
         if !endpoint {
             for i in 0..4 {
                 q[i] = self.rotation[i] + self.rotation_delta[i] * t;
             }
-            let norm = (dot(q, q) as f64).sqrt() as f32;
+            // For an f32 input the distance from an f32 rounding midpoint
+            // exceeds the f64 sqrt rounding error. Squaring that midpoint
+            // takes at most 50 significant bits and cannot equal the input.
+            let norm = dot(q, q).sqrt();
             for v in &mut q { *v /= norm; }
         }
-        (x, z, q)
+        q
+    }
+}
+
+fn bounded_rotations(rotations: &[Quaternion]) -> bool {
+    rotations.iter().all(|&q| (0.25..=4.).contains(&dot(q, q)))
+}
+
+fn animation_sample(distance: f32, length: f32, multiplier: f64) -> f32 {
+    let sample = distance as f64 * multiplier;
+    // Each evaluation incurs at most two binary64 roundings. The two
+    // results differ by fewer than eight binary64 ULPs at this magnitude.
+    // A normal f32 rounding midpoint has low 29 mantissa bits 0x10000000.
+    // Fall back to the captured operation order near those midpoints and
+    // where subnormal f32 spacing uses a different mantissa boundary.
+    const MANTISSA_MASK: u64 = (1 << 29) - 1;
+    const MIDPOINT: u64 = 1 << 28;
+    if sample >= f32::MIN_POSITIVE as f64 && (sample.to_bits() & MANTISSA_MASK).abs_diff(MIDPOINT) > 8 {
+        sample as f32
+    } else {
+        ((distance as f64 / length as f64) * 1000.) as f32
     }
 }
 
@@ -145,7 +224,9 @@ fn animation_segments(xs: &[f32], zs: &[f32], rotation: &[Quaternion]) -> Vec<An
 #[derive(Clone, Debug)]
 struct OverrunAnimation {
     distance: f32,
+    sample_multiplier: f64,
     segments: Vec<AnimationSegment>,
+    bounded_rotations: bool,
 }
 
 impl OverrunAnimation {
@@ -157,7 +238,12 @@ impl OverrunAnimation {
         if distance <= 0. || x.len() != 1001 || z.len() != 1001 || rotation.len() != 1001 {
             return Err("Invalid overrun animation".into());
         }
-        Ok(Self { distance, segments: animation_segments(&x, &z, &rotation) })
+        Ok(Self {
+            distance,
+            sample_multiplier: 1000. / distance as f64,
+            segments: animation_segments(&x, &z, &rotation),
+            bounded_rotations: bounded_rotations(&rotation),
+        })
     }
 }
 
@@ -165,10 +251,12 @@ impl OverrunAnimation {
 pub struct CourseGeometry {
     pub course_id: i32,
     pub distance: f32,
+    sample_multiplier: f64,
     distance_to_world: f32,
     segments: Vec<AnimationSegment>,
+    bounded_rotations: bool,
     overrun: Option<OverrunAnimation>,
-    rotation_fix: Quaternion,
+    rotation_fix: RotationFix,
     initial_lane_max: f32,
     lane_max_changes: Vec<(f32, f32)>,
     // start, end, corner ID, persistent final-corner flag, explicit straight exit
@@ -355,10 +443,13 @@ impl CourseGeometry {
         Ok(Self {
             course_id,
             distance,
+            sample_multiplier: 1000. / distance as f64,
             distance_to_world,
             segments: animation_segments(&x, &z, &rotation),
+            bounded_rotations: bounded_rotations(&rotation)
+                && bounded_rotations(&[rotation_fix]),
             overrun: data.get("overrun").map(OverrunAnimation::from_value).transpose()?,
-            rotation_fix,
+            rotation_fix: RotationFix::new(rotation_fix),
             initial_lane_max: width as f32 * 0.0001_f32,
             lane_max_changes,
             corner_events,
@@ -400,17 +491,28 @@ impl CourseGeometry {
         if !distance.is_finite() || distance < 0. || !lane.is_finite() {
             return Err("Course geometry requires finite nonnegative distance and finite lane".into());
         }
-        let (distance, length, segments) = if distance > self.distance {
+        let (sample, segments, bounded_rotations) = if distance > self.distance {
             let a = self.overrun.as_ref().ok_or("Course geometry lacks an overrun animation")?;
-            ((distance-self.distance) % a.distance, a.distance, &a.segments)
-        } else { (distance, self.distance, &self.segments) };
-        let sample = ((distance as f64 / length as f64) * 1000.) as f32;
+            let overrun = (distance - self.distance) % a.distance;
+            (animation_sample(overrun, a.distance, a.sample_multiplier), &a.segments,
+             self.bounded_rotations && a.bounded_rotations)
+        } else {
+            (animation_sample(distance, self.distance, self.sample_multiplier), &self.segments,
+             self.bounded_rotations)
+        };
         let i = (sample as usize).min(1000);
         let t = sample - i as f32;
+        let segment = &segments[i];
+        let (x, z) = segment.coordinates(t);
+        // Bounded quaternions on the short arc keep the norm away from zero
+        // and the rotation finite. Their zero-lane offset cannot change
+        // either nonzero coordinate. Use the usual path for signed zeros.
+        if lane == 0. && bounded_rotations && x != 0. && z != 0. {
+            return Ok([x, z]);
+        }
         // The last sample retains its raw rotation, without normalization.
-        // Coordinate interpolation still runs, including its signed-zero rules.
-        let (x, z, q) = segments[i].interpolate(t, i == 1000);
-        let [qx, qy, qz, qw] = quaternion_multiply(q, self.rotation_fix);
+        let q = segment.rotation_at(t, i == 1000);
+        let [qx, qy, qz, qw] = self.rotation_fix.apply(q, bounded_rotations);
         // v12: Quaternion * Vector3(lane * 11.25, 0, 0) with the backend's
         // rounding points: the float locals (num2..num11 = q * 2q products)
         // are rounded, the component expression is evaluated once at double
@@ -462,6 +564,31 @@ impl CourseGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rotation_shortcuts_preserve_zero_signs() {
+        for correction in [[0., 0., 0., 1.], [0., 1., 0., -4.371138828673793e-08]] {
+            let fix = RotationFix::new(correction);
+            for q in [[-0., -0., -0., 1.], [-0., 1., 0., -0.], [0.5, -0.5, 0.5, 0.5]] {
+                assert_eq!(fix.apply(q, true).map(f32::to_bits), quaternion_multiply(q, correction).map(f32::to_bits));
+            }
+        }
+    }
+
+    #[test]
+    fn animation_sample_preserves_double_rounding_at_float_midpoints() {
+        for (length, distance_bits, expected) in [
+            (400., 0x42ccbf82, 0x437fef63),
+            (800., 0x42cc3a36, 0x42ff48c3),
+            (1600., 0x444a8842, 0x43fd2a53),
+            (228., 0x423c4aa1, 0x434e75c2),
+        ] {
+            let distance = f32::from_bits(distance_bits);
+            let multiplier = 1000. / length as f64;
+            assert_ne!((distance as f64 * multiplier) as f32, f32::from_bits(expected));
+            assert_eq!(animation_sample(distance, length, multiplier).to_bits(), expected);
+        }
+    }
+
     fn directory() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("data/course_geometry")
     }
@@ -575,7 +702,8 @@ mod tests {
                         let x = (xs[i] as f64 + (xs[j] as f64 - xs[i] as f64) * t as f64) as f32;
                         let z = (zs[i] as f64 + (zs[j] as f64 - zs[i] as f64) * t as f64) as f32;
                         let q = if i < 1000 { quaternion_lerp(qs[i], qs[j], t) } else { qs[i] };
-                        let (actual_x, actual_z, actual_q) = segment.interpolate(t, i == 1000);
+                        let (actual_x, actual_z) = segment.coordinates(t);
+                        let actual_q = segment.rotation_at(t, i == 1000);
                         assert_eq!([actual_x, actual_z].map(f32::to_bits), [x, z].map(f32::to_bits), "{id} {name} {i} {t}");
                         assert_eq!(actual_q.map(f32::to_bits), q.map(f32::to_bits), "{id} {name} {i} {t}");
                     }
